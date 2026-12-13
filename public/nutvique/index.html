@@ -2416,7 +2416,7 @@ function drawBill() {
     '<div class="grow"><label class="f">Billed by</label><div class="i" style="background:#f4f2ec">' + esc(S.user ? S.user.name : '') + '</div></div></div>' +
     (B.coupon ? '<div class="tiny" style="margin-top:6px">Coupon ' + esc(B.coupon.code) + ' applied – ' + B.coupon.pct + '% off (no other discount with a coupon).</div>' : discNeedsOk() ? '<div class="tiny mute" style="margin-top:6px">Discount: up to ₹' + (discLimits().round || 0) + ' (round-off) needs no approval. More than that goes to the owner / managers for approval when you save.</div>' : '<div class="tiny mute" style="margin-top:6px" id="b_dh"></div>') +
     '</div>' +
-    (B.lines.length ? compBox() : '') +
+    (B.lines.length ? compBox() : '') + (B.lines.length ? dlvBox() : '') +
     (B.lines.length && !noDisc() && !B.coupon && !(B.comp && B.comp.on) ? '<div class="card bdisc"><div class="small"><b>Discount on the whole bill</b> <span class="tiny mute">– fill any one</span></div><div class="grid3" style="margin-top:6px">' +
       '<div><label class="f">%</label><input class="i num" id="b_bdp" inputmode="decimal" placeholder="e.g. 10" value="' + esc(B.billPct || (B.billDisc && billBase() ? r2c(B.billDisc / billBase() * 100) : '')) + '"></div>' +
       '<div><label class="f">₹ off</label><input class="i num" id="b_bd" inputmode="decimal" value="' + (B.billDisc || '') + '"></div>' +
@@ -2449,6 +2449,7 @@ function totHtml(t) {
     '<div class="mute"><span>Taxable value</span><span>₹' + money(t.taxable) + '</span></div>' +
     (inter ? '<div class="mute"><span>IGST</span><span>₹' + money(t.igst) + '</span></div>' : '<div class="mute"><span>CGST + SGST</span><span>₹' + money(t.cgst) + ' + ₹' + money(t.sgst) + '</span></div>') +
     (t.roundOff ? '<div class="mute"><span>Round off</span><span>' + (t.roundOff > 0 ? '+' : '−') + ' ₹' + money(Math.abs(t.roundOff)) + '</span></div>' : '') +
+    (B.dlv && B.dlv.on ? '<div><span>🚚 Delivery</span><span><b>FREE</b></span></div>' : '') +
     '<div class="g"><span>To pay</span><span>₹' + money(t.total) + '</span></div>' +
     (luckyOn() && t.total >= luckyR().min ? '<div class="tiny" style="margin-top:6px">🍀 ' + (B.cust.phone && !B.noDetails ? 'Lucky draw after saving – the customer picks a card.' : '<span class="neg">Add the customer\'s mobile so they can play the lucky draw.</span>') + '</div>' : '');
 }
@@ -2647,7 +2648,7 @@ function heldBar() {
 }
 function resetBill() {
   B.lines = []; B.cust = { name: '', phone: '', gstin: '', address: '' }; B.noDetails = false; B.biz = false; B.billDisc = 0;
-  B.pay = { mode: 'Cash', cash: '', upi: '', card: '', other: '', got: '' }; B.short = null; B.upiMsg = ''; B.billPct = ''; B.cid = newCid(); B.search = ''; B.approval = null; B.coupon = null; B.refBy = ''; B.ci = null; B.comp = null;
+  B.pay = { mode: 'Cash', cash: '', upi: '', card: '', other: '', got: '' }; B.short = null; B.upiMsg = ''; B.billPct = ''; B.cid = newCid(); B.search = ''; B.approval = null; B.coupon = null; B.refBy = ''; B.ci = null; B.comp = null; B.dlv = null; B.bags = null;
 }
 
 const SHORT_REASONS = ['Customer bargained / paid less', 'Change not available (rounded down)', 'Customer short of money – will pay later', 'Staff mistake', 'Other'];
@@ -2658,6 +2659,115 @@ function compBox() {   // v18.40 complimentary (free) bill – owner / managers
       '<div class="tiny mute" style="margin-top:6px">The bill is saved at ₹0 (100% discount, marked Complimentary). Stock goes out of this store as normal.' + (isOwner() || can('approve') ? '' : ' <b>Needs approval from the owner or a manager</b> – asked when you save.') + '</div>' : '') + '</div>';
 }
 function compSet(on) { B.comp = B.comp || { on: false, reason: '' }; B.comp.on = !!on; if (on) { B.coupon = null; B.billDisc = 0; B.billPct = ''; B.approval = null; if (B.short) B.short.on = false; B.pay.mode = 'Cash'; } drawBill(); }
+/* ───── v18.70 free delivery (Porter) + free shopping bags – their cost is kept per bill and taken off the profit (owner, 13 Dec 2026) ───── */
+function bagP() { return (B.boot && B.boot.bagPrices) || { Small: 28, Medium: 32, Large: 35 }; }
+function dlvBox() {
+  const d = B.dlv || (B.dlv = { on: false, porter: '', from: 'Cash', ref: '' }), g = B.bags || (B.bags = { Small: '', Medium: '', Large: '' }), P = bagP();
+  return '<div class="card"><label class="row"><input type="checkbox" id="b_dlv" onchange="dlvSet(this.checked)"' + (d.on ? ' checked' : '') + ' style="width:20px;height:20px"> <span><b>🚚 Free delivery (Porter)</b> <span class="tiny mute">– the bill shows “Delivery – FREE”</span></span></label>' +
+    (d.on ? '<div class="grid2" style="margin-top:6px"><div><label class="f">Porter charge ₹ (actual fare)</label><input class="i num" id="b_dlp" inputmode="decimal" placeholder="blank = add later" value="' + esc(d.porter) + '" oninput="B.dlv.porter=this.value"></div>' +
+      '<div><label class="f">Paid from</label><select class="i" id="b_dlf" onchange="B.dlv.from=this.value"><option value="Cash"' + (d.from !== 'Bank' ? ' selected' : '') + '>Store cash</option><option value="Bank"' + (d.from === 'Bank' ? ' selected' : '') + '>Bank (cash short)</option></select></div>' +
+      '<div style="grid-column:span 2"><label class="f">Porter booking ID / note (optional)</label><input class="i" id="b_dlr" maxlength="120" value="' + esc(d.ref) + '" oninput="B.dlv.ref=this.value"></div></div>' +
+      '<div class="tiny mute" style="margin-top:4px">The customer pays nothing for delivery. Store cash → a Porter payout is made for the day close (upload the Porter screenshot as its memo). Fare not known yet? Save the bill and add it later from the bill (🚚 button).</div>' : '') +
+    '<div style="margin-top:10px"><b class="small">🛍️ Shopping bags given free</b><div class="grid3" style="margin-top:4px">' +
+    ['Small', 'Medium', 'Large'].map(k => '<div><label class="f">' + k + (can('costs') ? ' <span class="tiny mute">₹' + P[k] + '</span>' : '') + '</label><input class="i num" inputmode="numeric" placeholder="0" value="' + esc(g[k] || '') + '" oninput="this.value=this.value.replace(/\\D/g,\'\');B.bags.' + k + '=this.value"></div>').join('') + '</div></div></div>';
+}
+function dlvSet(on) { B.dlv = B.dlv || { on: false, porter: '', from: 'Cash', ref: '' }; B.dlv.on = !!on; drawBill(); }
+function dlvTxt(b) {
+  const bg = b.bags ? Object.keys(b.bags).map(k => b.bags[k] + ' ' + k.toLowerCase()).join(', ') : '';
+  return (b.delivery && b.delivery.free ? '🚚 Free delivery' + (b.delivery.porter ? ' · Porter ₹' + money(b.delivery.porter) + ' (' + (b.delivery.from === 'Bank' ? 'bank' : 'store cash') + ')' : ' · Porter fare not entered yet') : '') +
+    (bg ? (b.delivery && b.delivery.free ? ' · ' : '') + '🛍️ Bags: ' + bg : '');
+}
+async function dlvCostSheet(b) {
+  const m = modal('Delivery & bags – ' + b.no, '<div class="empty"><span class="spin dk"></span></div>');
+  let r; try { r = await call('billCosts', { no: b.no }); } catch (e) { $('.sb', m).innerHTML = '<div class="warnbox bad">' + esc(e.message) + '</div>'; return; }
+  const draw = costs => {
+    const live = costs.filter(c => c.status !== 'Removed'), hasP = live.some(c => c.type === 'Porter');
+    $('.sb', m).innerHTML = (b.delivery && b.delivery.free ? '<div class="okbox">🚚 Free delivery on this bill (prints “Delivery – FREE”)</div>' : '<div class="small mute">Saving a Porter charge marks this bill “Delivery – FREE”.</div>') +
+      (live.length ? '<table class="t" style="margin-top:8px">' + live.map(c => '<tr><td>' + esc(c.item) + (c.qty > 1 ? ' × ' + c.qty : '') + '<div class="tiny mute">' + esc(c.from) + (c.pv ? ' · ' + esc(c.pv) : '') + (c.note ? ' · ' + esc(c.note) : '') + ' · ' + esc(c.by) + '</div></td><td class="n">₹' + money(c.amount) + '</td>' +
+        (can('sales') ? '<td style="width:1%"><button class="btn sm ghost" data-rm="' + esc(c.id) + '">Remove</button></td>' : '') + '</tr>').join('') + '</table>' : '<div class="small mute" style="margin-top:8px">No Porter or bag cost on this bill yet.</div>') +
+      '<h3 style="margin-top:12px">Porter charge</h3>' + (hasP ? '<div class="tiny mute">A Porter charge is already saved. Add another only for a second trip.</div>' : '') +
+      '<div class="grid2"><div><label class="f">Porter fare ₹</label><input class="i num" id="cs_amt" inputmode="decimal"></div><div><label class="f">Paid from</label><select class="i" id="cs_from"><option value="Cash">Store cash</option><option value="Bank">Bank (cash short)</option></select></div>' +
+      '<div style="grid-column:span 2"><label class="f">Porter booking ID / note (optional)</label><input class="i" id="cs_ref" maxlength="120"></div></div><button class="btn gold block" id="cs_add" style="margin-top:8px">Save Porter charge</button>' +
+      '<h3 style="margin-top:12px">Shopping bags given free</h3><div class="grid2"><div><label class="f">Size</label><select class="i" id="cs_sz"><option>Small</option><option>Medium</option><option>Large</option></select></div><div><label class="f">How many</label><input class="i num" id="cs_q" inputmode="numeric" value="1"></div></div>' +
+      '<button class="btn block" id="cs_bag" style="margin-top:8px">Save bags</button>';
+    $('#cs_add', m).onclick = async e => {
+      const a = num($('#cs_amt', m).value); if (!(a > 0)) return toast('Type the Porter fare', true);
+      if (hasP && !confirmTwice(e.target)) return;
+      const from = $('#cs_from', m).value;
+      const x = await run('Saving the Porter charge…', () => call('billCostAdd', { no: b.no, type: 'Porter', amount: a, from: from, ref: $('#cs_ref', m).value })).catch(() => null); if (!x) return;
+      b.delivery = Object.assign({}, b.delivery || {}, { free: true }); B.today = null; if (typeof loadToday === 'function') loadToday();
+      toast('Porter ₹' + money(a) + ' saved' + (from === 'Cash' && x.row.pv ? ' – payout ' + x.row.pv + ' made: upload the Porter screenshot as its memo' : ''));
+      draw(x.costs);
+    };
+    $('#cs_bag', m).onclick = async () => {
+      const q = Math.round(num($('#cs_q', m).value)); if (!(q > 0)) return toast('Type how many bags', true);
+      const x = await run('Saving…', () => call('billCostAdd', { no: b.no, type: 'Bag', size: $('#cs_sz', m).value, qty: q })).catch(() => null); if (!x) return;
+      toast(q + ' ' + $('#cs_sz', m).value.toLowerCase() + ' bag(s) saved'); draw(x.costs);
+    };
+    m.querySelectorAll('[data-rm]').forEach(btn => btn.onclick = async e => {
+      if (!confirmTwice(e.target)) return;
+      const x = await run('Removing…', () => call('billCostRemove', { id: btn.dataset.rm, reason: 'Wrong entry – removed on the bill screen' })).catch(() => null); if (!x) return;
+      toast('Removed' + (/Porter/.test(btn.closest('tr').textContent) ? ' (its store payout is cancelled too)' : '')); draw(x.costs);
+    });
+  };
+  draw(r.costs || []);
+}
+/* ───── profit of store / event bills (owner / "costs" right) ───── */
+const PF = { period: 'month', loc: 'All', from: '', to: '' };
+function profitScreen() {
+  const m = modal('📈 Profit – store & event bills', '<div id="pf_b"></div>', { wide: true });
+  const P = [['month', 'This month'], ['lmonth', 'Last month'], ['d14', 'From 14 Dec'], ['custom', 'Dates…']];
+  const range = () => PF.period === 'd14' ? ['2026-12-14', today()] : PF.period === 'custom' ? [PF.from || today(), PF.to || today()] : srRange(PF.period);
+  const locs = ['All'].concat(B.boot && B.boot.locs ? B.boot.locs.map(l => l.name) : ['Gulshan One29 Mall', 'City Galleria – Gaur City-2', 'Central Market – Sector 120', 'Event']);
+  const ln = l => l === 'All' ? 'All stores + events' : l === 'Event' ? 'Event stalls' : (LOC_SHORT[l] || l);
+  const pc = x => x == null ? '–' : x + '%';
+  const draw = async () => {
+    const [f, t] = range(); PF.from = f; PF.to = t;
+    const box = $('#pf_b', m);
+    box.innerHTML = '<div class="chips" id="pf_p">' + P.map(p => '<button data-p="' + p[0] + '" class="' + (PF.period === p[0] ? 'on' : '') + '">' + p[1] + '</button>').join('') + '</div>' +
+      '<div class="row" style="margin:8px 0;gap:8px;flex-wrap:wrap"><select class="i" id="pf_loc" style="width:auto">' + locs.map(l => '<option value="' + esc(l) + '"' + (l === PF.loc ? ' selected' : '') + '>' + esc(ln(l)) + '</option>').join('') + '</select>' +
+      (PF.period === 'custom' ? '<input class="i" type="date" id="pf_f" value="' + f + '" style="max-width:165px"><input class="i" type="date" id="pf_t" value="' + t + '" style="max-width:165px"><button class="btn sm" id="pf_go">Show</button>' : '') + '</div>' +
+      '<div id="pf_r"><div class="empty"><span class="spin dk"></span><div>Working out the profit…</div></div></div>';
+    box.querySelectorAll('#pf_p button').forEach(bt => bt.onclick = () => { PF.period = bt.dataset.p; draw(); });
+    $('#pf_loc', box).onchange = e => { PF.loc = e.target.value; draw(); };
+    if ($('#pf_go', box)) $('#pf_go', box).onclick = () => { PF.from = $('#pf_f', box).value; PF.to = $('#pf_t', box).value; draw(); };
+    let r; try { r = await call('billProfit', { from: f, to: t, loc: PF.loc }); } catch (e) { $('#pf_r', box).innerHTML = '<div class="warnbox bad">' + esc(e.message) + '</div>'; return; }
+    const T = r.totals, rs = x => '₹' + money(x).replace(/\.00$/, '');
+    const pend = r.bills.filter(b => b.pending), noc = r.bills.filter(b => b.missing || b.noStock);
+    const row = a => '<td class="n">' + a.bills + '</td><td class="n">' + rs(a.sales) + '</td><td class="n">' + rs(a.goods) + '</td><td class="n">' + rs(a.porter) + (a.deliveries ? '<div class="tiny mute">' + a.deliveries + ' deliv.</div>' : '') + '</td><td class="n">' + rs(a.bags) + (a.nBags ? '<div class="tiny mute">' + a.nBags + ' bags</div>' : '') + '</td><td class="n"><b class="' + (a.profit < 0 ? 'neg' : '') + '">' + rs(a.profit) + '</b></td><td class="n">' + pc(a.margin) + '</td>';
+    const head = '<th class="n">Bills</th><th class="n">Sales excl. GST</th><th class="n">Goods cost</th><th class="n">Porter</th><th class="n">Bags</th><th class="n">Profit</th><th class="n">Margin</th>';
+    $('#pf_r', box).innerHTML =
+      '<div class="bigp"><div><span>Sales excl. GST</span><b>' + rs(T.sales) + '</b><span>' + T.bills + ' bills</span></div><div><span>Goods cost (excl. GST)</span><b>' + rs(T.goods) + '</b><span>&nbsp;</span></div>' +
+      '<div><span>🚚 Porter (free delivery)</span><b>' + rs(T.porter) + '</b><span>' + T.deliveries + ' deliveries</span></div><div><span>🛍️ Shopping bags</span><b>' + rs(T.bags) + '</b><span>' + T.nBags + ' bags</span></div>' +
+      '<div><span>Profit</span><b class="' + (T.profit < 0 ? 'neg' : '') + '">' + rs(T.profit) + '</b><span>margin ' + pc(T.margin) + '</span></div></div>' +
+      '<div class="tiny mute" style="margin:4px 0 8px">Profit = sales excl. GST − goods at cost price (excl. GST) − Porter fare − shopping bags (excl. GST: small ₹' + r.bagPrices.Small + ', medium ₹' + r.bagPrices.Medium + ', large ₹' + r.bagPrices.Large + '). Delivery and bag costs are recorded from ' + r.since.split('-').reverse().join('-') + '.</div>' +
+      (pend.length ? '<div class="warnbox">🚚 ' + pend.length + ' delivery bill' + (pend.length === 1 ? '' : 's') + ' without the Porter fare yet: ' + pend.slice(0, 30).map(b => '<a href="#" data-ob="' + esc(b.no) + '">' + esc(b.no) + '</a>').join(', ') + (pend.length > 30 ? '…' : '') + ' – open the bill → 🚚 to add it.</div>' : '') +
+      (noc.length ? '<div class="tiny mute" style="margin:6px 0">' + noc.length + ' bill(s) have items with no cost price (or no stock movement) – their profit looks higher than it is.</div>' : '') +
+      '<h3>By store</h3><div class="tscroll"><table class="t"><tr><th>Store</th>' + head + '</tr>' + r.byLoc.map(a => '<tr><td>' + esc(ln(a.loc)) + '</td>' + row(a) + '</tr>').join('') + '<tr><td><b>Total</b></td>' + row(T) + '</tr></table></div>' +
+      '<h3>By day</h3><div class="tscroll"><table class="t"><tr><th>Day</th>' + head + '</tr>' + r.byDay.map(a => '<tr><td class="nowrap">' + esc(a.date.split('-').reverse().join('-')) + '</td>' + row(a) + '</tr>').join('') + '</table></div>' +
+      '<div class="row" style="margin-top:12px"><h3 class="grow" style="margin:0">Bills</h3><label class="small"><input type="checkbox" id="pf_dl"> Only deliveries / bags</label><button class="btn sm ghost" id="pf_csv">⬇ Download</button></div>' +
+      '<div class="tscroll" id="pf_bl"></div>';
+    const bl = only => {
+      const L = r.bills.filter(b => !only || b.delivery || b.bags);
+      $('#pf_bl', box).innerHTML = '<table class="t"><tr><th>Bill</th><th class="n">Sales excl. GST</th><th class="n">Goods</th><th class="n">Porter</th><th class="n">Bags</th><th class="n">Profit</th><th class="n">Margin</th></tr>' +
+        L.slice(0, 400).map(b => '<tr><td class="nowrap"><a href="#" data-ob="' + esc(b.no) + '">' + esc(b.no) + '</a>' + (b.delivery ? ' 🚚' : '') + (b.nBags ? ' 🛍️' : '') + (b.pending ? ' <span class="neg tiny">fare?</span>' : '') + '<div class="tiny mute">' + esc(b.date.split('-').reverse().join('-')) + ' · ' + esc(ln(b.loc)) + (b.customer ? ' · ' + esc(b.customer) : '') + '</div></td>' +
+          '<td class="n">' + rs(b.sales) + '</td><td class="n">' + rs(b.goods) + (b.missing || b.noStock ? ' <span class="neg tiny">!</span>' : '') + '</td><td class="n">' + (b.porter ? rs(b.porter) : '') + '</td><td class="n">' + (b.bags ? rs(b.bags) : '') + '</td><td class="n"><b class="' + (b.profit < 0 ? 'neg' : '') + '">' + rs(b.profit) + '</b></td><td class="n">' + pc(b.margin) + '</td></tr>').join('') + '</table>' +
+        (L.length > 400 ? '<div class="tiny mute">First 400 of ' + L.length + ' bills shown – Download has all.</div>' : '');
+      bindOb();
+    };
+    const bindOb = () => box.querySelectorAll('[data-ob]').forEach(a => a.onclick = e => { e.preventDefault(); openBill(a.dataset.ob); });
+    $('#pf_dl', box).onchange = e => bl(e.target.checked); bl(false);
+    $('#pf_csv', box).onclick = () => {
+      const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+      const csv = [['Bill no.', 'Date', 'Store', 'Customer', 'Bill total incl. GST', 'Sales excl. GST', 'Goods cost excl. GST', 'Porter', 'Bags ₹', 'Bags (pcs)', 'Profit', 'Margin %', 'Free delivery', 'Porter fare missing', 'Items without cost']]
+        .concat(r.bills.map(b => [b.no, b.date, b.loc, b.customer, b.total, b.sales, b.goods, b.porter, b.bags, b.nBags, b.profit, b.margin, b.delivery ? 'Yes' : '', b.pending ? 'Yes' : '', b.missing || b.noStock ? 'Yes' : '']))
+        .map(x => x.map(q).join(',')).join('\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = 'Nutvique_Bill_Profit_' + r.from + '_to_' + r.to + '.csv'; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 500);
+    };
+    bindOb();
+  };
+  draw();
+}
 function shortBox() {
   const sh = B.short || (B.short = { on: false, received: '', reason: '', note: '' });
   if (B.pay.mode === 'Split') return '<div class="tiny mute" style="margin-top:8px">Customer paid less on a split payment? Save the bill, then open it and tap “Record short payment”.</div>';
@@ -2699,10 +2809,14 @@ async function saveBill() {
     customer: { name: B.cust.name, phone: B.noDetails ? '' : ph, gstin: B.biz ? B.cust.gstin : '', address: B.biz ? B.cust.address : '' },
     lines: B.lines.map(l => Object.assign({ sku: l.sku, name: l.name, hsn: l.hsn, unit: l.unit, qty: r3(lineQty(l)), rate: l.rate, gst: l.gst, discPct: num(l.discPct) }, l.parts ? { parts: l.parts.map(p => ({ sku: p.sku, qty: p.qty })) } : {},
       !l.sku && canSaveNew() && l.saveNew !== false ? { saveNew: true, mrp: num(l.mrp) || '', pack: l.pack || '', cat: l.cat || '' } : {})),
-    pay: { mode: B.pay.mode, cash: num(B.pay.cash), upi: num(B.pay.upi), card: num(B.pay.card), other: 0 } };
+    pay: { mode: B.pay.mode, cash: num(B.pay.cash), upi: num(B.pay.upi), card: num(B.pay.card), other: 0 },
+    delivery: B.dlv && B.dlv.on ? { porter: num(B.dlv.porter) || 0, from: B.dlv.from || 'Cash', ref: B.dlv.ref || '' } : null,
+    bags: B.bags ? { Small: num(B.bags.Small), Medium: num(B.bags.Medium), Large: num(B.bags.Large) } : null };
+  if (B.dlv && B.dlv.on && String(B.dlv.porter || '').trim() && !(num(B.dlv.porter) > 0)) return toast('Porter charge: type the fare in ₹, or leave it blank to add it later', true);
   let r;
   try { r = await run('Saving bill…', () => call('createBill', req)); } catch (e) { if (/Open in the Bill Events/.test(e.message)) refreshLists(true); if (/approv|code/i.test(e.message)) B.approval = null; refreshTotals(); return; }
   const bill = r.bill; if (r.contact) bill._contact = r.contact;
+  if (r.costWarn) setTimeout(() => toast(r.costWarn, true), 1500);
   if (r.newProducts && r.newProducts.length) { setTimeout(() => toast('Saved as product: ' + r.newProducts.map(x => x.name + (x.existing ? ' (already existed)' : '')).join(', ')), 1500); refresh(true).catch(() => { }); }
   if (Math.abs(bill.totals.total - c.totals.total) > 0.01) toast('Note: saved total ₹' + money(bill.totals.total) + ' (prices were updated)');
   resetBill(); drawBill();
@@ -2864,6 +2978,7 @@ function billDone(b, fresh) {
     (fresh && b.ref && b.ref.issued ? '<div class="okbox" style="margin-top:8px">🎁 ' + esc(b.ref.issued.name || 'The referrer') + ' earned coupon <b>' + esc(b.ref.issued.code) + '</b> (' + b.ref.issued.pct + '% off, valid till ' + esc(b.ref.issued.till.split('-').reverse().join('-')) + ')' +
       (waOn() ? '<div id="rf_was"></div>' : '') +
       '<a class="btn ' + (waOn() ? 'ghost' : 'wa') + ' block" style="margin-top:8px" target="_blank" rel="noopener" href="' + esc(couponWa(b.ref.issued, b.seller.brand)) + '">' + (waOn() ? 'Send manually to ' : 'Send the coupon to ') + esc(b.ref.issued.name || 'them') + ' on WhatsApp</a></div>' : '') +
+    (dlvTxt(b) ? '<div class="tiny" style="margin-top:6px">' + esc(dlvTxt(b)) + '</div>' : '') +
     '<div class="bact">' +
     (b.customer.phone && live && waOn() ? (fresh ? '<div id="bd_was"></div>' : '<button class="btn wa block" id="bd_auto">Send bill on WhatsApp (company number)</button>') : '') +
     (b.customer.phone && isOwner() ? '<button class="btn ghost block" id="bd_vc">📇 Save ' + esc(b.customer.name || 'customer') + ' to my contacts</button>' : '') +
@@ -2875,6 +2990,7 @@ function billDone(b, fresh) {
     (live && !fresh && b.loc !== 'Event' && S.user && (S.user.role === 'Owner' || S.user.role === 'Manager') ? '<button class="btn ghost block" id="bd_mv">Billed at the wrong store? Move it</button>' : '') +
     (b.moves && b.moves.length ? '<div class="tiny mute" style="margin-top:6px">Moved from ' + esc(LOC_SHORT[b.moves[b.moves.length - 1].from] || b.moves[b.moves.length - 1].from) + ' by ' + esc(b.moves[b.moves.length - 1].by) + ' – ' + esc(b.moves[b.moves.length - 1].reason) + '</div>' : '') +
     (live && can('bill') ? (b.short ? '<div class="row"><button class="btn ghost grow" id="bd_shok">Balance received</button><button class="btn ghost grow" id="bd_shed">Change short</button></div>' : '<button class="btn ghost block" id="bd_sh">Customer paid less – record short payment</button>') : '') +
+    (live && can('bill') ? '<button class="btn ghost block" id="bd_dl">🚚 Porter charge / 🛍️ bags' + (b.delivery && b.delivery.free && !b.delivery.porter && !(b.costs || []).some(c => c.type === 'Porter') ? ' <span class="neg">(fare missing)</span>' : '') + '</button>' : '') +
     (!fresh && can('cancelBill') && live ? '<button class="btn ghost block" id="bd_cx" style="color:var(--bad)">Cancel this bill…</button>' : '') +
     (fresh ? '<button class="btn gold block" id="bd_new">New bill</button>' : '') + '</div></div>');
   if ($('#bd_wa', m)) $('#bd_wa', m).onclick = () => { call('markBillSent', { no: b.no }).then(() => { B.today = null; loadToday(); }).catch(() => { }); };
@@ -2889,6 +3005,7 @@ function billDone(b, fresh) {
   if ($('#bd_cx', m)) $('#bd_cx', m).onclick = () => { m.close(); cancelSheet(b); };
   if ($('#bd_sh', m)) $('#bd_sh', m).onclick = () => { m.close(); shortSheet(b); };
   if ($('#bd_pay', m)) $('#bd_pay', m).onclick = () => { m.close(); paySheet(b); };
+  if ($('#bd_dl', m)) $('#bd_dl', m).onclick = () => { m.close(); dlvCostSheet(b); };
   if ($('#bd_mv', m)) $('#bd_mv', m).onclick = () => { m.close(); moveSheet(b); };
   if ($('#bd_shed', m)) $('#bd_shed', m).onclick = () => { m.close(); shortSheet(b); };
   if ($('#bd_shok', m)) $('#bd_shok', m).onclick = async e => {
@@ -3782,13 +3899,14 @@ async function viewSales() {
   if (!can('allStores')) SR.loc = (S.user && S.user.home) || SR.loc;
   const locs = !can('allStores') ? [SR.loc] : ['All'].concat((B.boot && B.boot.locs ? B.boot.locs.map(l => l.name) : ['Gulshan One29 Mall', 'City Galleria – Gaur City-2', 'Central Market – Sector 120', 'Event']));
   $('#view').innerHTML = '<div class="row" style="margin-bottom:8px"><h2 class="grow" style="margin:0">Sales</h2><button class="btn ghost sm" id="sr_dash">📊 Dashboard</button>' +
-    '<select class="i" id="sr_loc" style="width:auto">' + locs.map(l => '<option value="' + esc(l) + '"' + (l === SR.loc ? ' selected' : '') + '>' + esc(l === 'All' ? 'All stores + events' : l === 'Event' ? 'Event stalls' : (LOC_SHORT[l] || l)) + '</option>').join('') + '</select></div>' +
+    (can('costs') ? '<button class="btn sm ghost" id="sr_pf">📈 Profit</button>' : '') + '<select class="i" id="sr_loc" style="width:auto">' + locs.map(l => '<option value="' + esc(l) + '"' + (l === SR.loc ? ' selected' : '') + '>' + esc(l === 'All' ? 'All stores + events' : l === 'Event' ? 'Event stalls' : (LOC_SHORT[l] || l)) + '</option>').join('') + '</select></div>' +
     '<div class="row" style="margin-bottom:8px;flex-wrap:nowrap;gap:8px"><label class="small nowrap" for="sr_day">📅 Sales of</label><input class="i" type="date" id="sr_day" max="' + today() + '" value="' + (from === to ? from : '') + '" style="max-width:170px"><button class="btn ghost sm" id="sr_dc">Day close</button></div>' +
     '<div class="chips" id="sr_p" style="margin-bottom:8px">' + P.map(p => '<button data-p="' + p[0] + '" class="' + (SR.period === p[0] ? 'on' : '') + '">' + p[1] + '</button>').join('') + '</div>' +
     (SR.period === 'custom' ? '<div class="row" style="margin-bottom:8px"><div><label class="f">From</label><input class="i" type="date" id="sr_f" value="' + from + '"></div><div><label class="f">To</label><input class="i" type="date" id="sr_t" value="' + to + '"></div><button class="btn" id="sr_go" style="align-self:flex-end">Show</button></div>' : '') +
     '<div id="sr_body"><div class="empty"><span class="spin dk"></span><div>Adding up the bills…</div></div></div>';
   $('#sr_dash').onclick = () => { SR.mode = 'dash'; viewSales(); };
   $('#sr_loc').onchange = e => { SR.loc = e.target.value; viewSales(); };
+  if ($('#sr_pf')) $('#sr_pf').onclick = () => profitScreen();
   $$('#sr_p button').forEach(b => b.onclick = () => { SR.period = b.dataset.p; viewSales(); });
   $('#sr_day').onchange = e => { if (!e.target.value) return; SR.period = 'day'; SR.from = SR.to = e.target.value; viewSales(); };
   $('#sr_dc').onclick = () => dayCloseList(SR.from === SR.to ? SR.from : today());
@@ -4015,6 +4133,7 @@ function billCanvas(b, mm) {
   if (t.disc) lr('Discount', '- ' + money(t.disc), 20);
   lr('Taxable value', money(t.taxable), 20);
   if (b.inter) lr('IGST', money(t.igst), 20); else Object.keys(t.rates).forEach(r => { lr('CGST @' + (r / 2) + '%', money(t.rates[r].cgst), 20); lr('SGST @' + (r / 2) + '%', money(t.rates[r].sgst), 20); });
+  if (b.delivery && b.delivery.free) lr('Delivery', 'FREE', 20, true);
   if (t.roundOff) lr('Round off', (t.roundOff > 0 ? '+ ' : '- ') + money(Math.abs(t.roundOff)), 20);
   rule(3); lr('GRAND TOTAL', 'Rs ' + money(t.total), 30, true); y += Math.round(2 * k);
   text(b.words, 18, false, 'left', 4);
@@ -5221,7 +5340,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = '72a34b3631';
+<script>window.NV_BUILD = 'bd3fe27cc5';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
