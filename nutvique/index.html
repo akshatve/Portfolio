@@ -2677,7 +2677,7 @@ function dlvTxt(b) {
   return (b.delivery && b.delivery.free ? '🚚 Free delivery' + (b.delivery.porter ? ' · Porter ₹' + money(b.delivery.porter) + ' (' + (b.delivery.from === 'Bank' ? 'bank' : 'store cash') + ')' : ' · Porter fare not entered yet') : '') +
     (bg ? (b.delivery && b.delivery.free ? ' · ' : '') + '🛍️ Bags: ' + bg : '');
 }
-async function costSheet(b) {
+async function dlvCostSheet(b) {
   const m = modal('Delivery & bags – ' + b.no, '<div class="empty"><span class="spin dk"></span></div>');
   let r; try { r = await call('billCosts', { no: b.no }); } catch (e) { $('.sb', m).innerHTML = '<div class="warnbox bad">' + esc(e.message) + '</div>'; return; }
   const draw = costs => {
@@ -3005,7 +3005,7 @@ function billDone(b, fresh) {
   if ($('#bd_cx', m)) $('#bd_cx', m).onclick = () => { m.close(); cancelSheet(b); };
   if ($('#bd_sh', m)) $('#bd_sh', m).onclick = () => { m.close(); shortSheet(b); };
   if ($('#bd_pay', m)) $('#bd_pay', m).onclick = () => { m.close(); paySheet(b); };
-  if ($('#bd_dl', m)) $('#bd_dl', m).onclick = () => { m.close(); costSheet(b); };
+  if ($('#bd_dl', m)) $('#bd_dl', m).onclick = () => { m.close(); dlvCostSheet(b); };
   if ($('#bd_mv', m)) $('#bd_mv', m).onclick = () => { m.close(); moveSheet(b); };
   if ($('#bd_shed', m)) $('#bd_shed', m).onclick = () => { m.close(); shortSheet(b); };
   if ($('#bd_shok', m)) $('#bd_shok', m).onclick = async e => {
@@ -5340,7 +5340,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = '9eb775171c';
+<script>window.NV_BUILD = 'bd3fe27cc5';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });

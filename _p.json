@@ -1,0 +1,1 @@
+{"file_4": [["async function costSheet(b) {\n  const m = modal('Delivery & bags \u2013 '", "async function dlvCostSheet(b) {\n  const m = modal('Delivery & bags \u2013 '"], ["$('#bd_dl', m).onclick = () => { m.close(); costSheet(b); };", "$('#bd_dl', m).onclick = () => { m.close(); dlvCostSheet(b); };"]]}
