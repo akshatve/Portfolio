@@ -2664,10 +2664,10 @@ function bagP() { return (B.boot && B.boot.bagPrices) || { Small: 28, Medium: 32
 function dlvBox() {
   const d = B.dlv || (B.dlv = { on: false, porter: '', from: 'Cash', ref: '' }), g = B.bags || (B.bags = { Small: '', Medium: '', Large: '' }), P = bagP();
   return '<div class="card"><label class="row"><input type="checkbox" id="b_dlv" onchange="dlvSet(this.checked)"' + (d.on ? ' checked' : '') + ' style="width:20px;height:20px"> <span><b>🚚 Free delivery (Porter)</b> <span class="tiny mute">– the bill shows “Delivery – FREE”</span></span></label>' +
-    (d.on ? '<div class="grid2" style="margin-top:6px"><div><label class="f">Porter charge ₹ (actual fare)</label><input class="i num" id="b_dlp" inputmode="decimal" placeholder="blank = add later" value="' + esc(d.porter) + '" oninput="B.dlv.porter=this.value"></div>' +
+    (d.on ? '<div class="grid2" style="margin-top:6px"><div><label class="f">Porter fare ₹ (exactly as in the Porter app)</label><input class="i num" id="b_dlp" inputmode="decimal" placeholder="from the Porter app" value="' + esc(d.porter) + '" oninput="B.dlv.porter=this.value"></div>' +
       '<div><label class="f">Paid from</label><select class="i" id="b_dlf" onchange="B.dlv.from=this.value"><option value="Cash"' + (d.from !== 'Bank' ? ' selected' : '') + '>Store cash</option><option value="Bank"' + (d.from === 'Bank' ? ' selected' : '') + '>Bank (cash short)</option></select></div>' +
       '<div style="grid-column:span 2"><label class="f">Porter booking ID / note (optional)</label><input class="i" id="b_dlr" maxlength="120" value="' + esc(d.ref) + '" oninput="B.dlv.ref=this.value"></div></div>' +
-      '<div class="tiny mute" style="margin-top:4px">The customer pays nothing for delivery. Store cash → a Porter payout is made for the day close (upload the Porter screenshot as its memo). Fare not known yet? Save the bill and add it later from the bill (🚚 button).</div>' : '') +
+      '<div class="tiny mute" style="margin-top:4px">The customer pays nothing for delivery. Book the Porter first and type its fare here. Paid from store cash → after the order is sent, upload the Porter screenshot from the bill (📷) – the day close is blocked until it is uploaded and its fare matches.</div>' : '') +
     '<div style="margin-top:10px"><b class="small">🛍️ Shopping bags given free</b><div class="grid3" style="margin-top:4px">' +
     ['Small', 'Medium', 'Large'].map(k => '<div><label class="f">' + k + (can('costs') ? ' <span class="tiny mute">₹' + P[k] + '</span>' : '') + '</label><input class="i num" inputmode="numeric" placeholder="0" value="' + esc(g[k] || '') + '" oninput="this.value=this.value.replace(/\\D/g,\'\');B.bags.' + k + '=this.value"></div>').join('') + '</div></div></div>';
 }
@@ -2683,14 +2683,31 @@ async function dlvCostSheet(b) {
   const draw = costs => {
     const live = costs.filter(c => c.status !== 'Removed'), hasP = live.some(c => c.type === 'Porter');
     $('.sb', m).innerHTML = (b.delivery && b.delivery.free ? '<div class="okbox">🚚 Free delivery on this bill (prints “Delivery – FREE”)</div>' : '<div class="small mute">Saving a Porter charge marks this bill “Delivery – FREE”.</div>') +
-      (live.length ? '<table class="t" style="margin-top:8px">' + live.map(c => '<tr><td>' + esc(c.item) + (c.qty > 1 ? ' × ' + c.qty : '') + '<div class="tiny mute">' + esc(c.from) + (c.pv ? ' · ' + esc(c.pv) : '') + (c.note ? ' · ' + esc(c.note) : '') + ' · ' + esc(c.by) + '</div></td><td class="n">₹' + money(c.amount) + '</td>' +
+      (live.length ? '<table class="t" style="margin-top:8px">' + live.map(c => '<tr><td>' + esc(c.item) + (c.qty > 1 ? ' × ' + c.qty : '') + '<div class="tiny mute">' + esc(c.from) + (c.pv ? ' · ' + esc(c.pv) : '') + (c.note ? ' · ' + esc(c.note) : '') + ' · ' + esc(c.by) + '</div>' +
+        (c.needShot ? (!c.shot ? '<div class="tiny neg" style="margin-top:4px">📷 Porter screenshot not uploaded – the day close is blocked</div><label class="btn sm gold" style="margin-top:4px;display:inline-block">📷 Upload Porter screenshot<input type="file" accept="image/*" data-shot="' + esc(c.id) + '" style="display:none"></label>'
+          : '<div class="tiny ' + (/^OK/.test(c.check) ? '' : 'neg') + '" style="margin-top:4px">📷 Screenshot uploaded' + (c.shotBy ? ' by ' + esc(c.shotBy) : '') + ' · ' + esc(c.check || '') + '</div>' +
+            (/^OK/.test(c.check) ? '' : '<label class="btn sm ghost" style="margin-top:4px;display:inline-block">Upload again<input type="file" accept="image/*" data-shot="' + esc(c.id) + '" style="display:none"></label>' + (S.user && (S.user.role === 'Owner' || S.user.role === 'Manager') ? ' <button class="btn sm ghost" data-ok="' + esc(c.id) + '">✓ Fare checked – accept</button>' : ''))) : '') +
+        '</td><td class="n">₹' + money(c.amount) + '</td>' +
         (can('sales') ? '<td style="width:1%"><button class="btn sm ghost" data-rm="' + esc(c.id) + '">Remove</button></td>' : '') + '</tr>').join('') + '</table>' : '<div class="small mute" style="margin-top:8px">No Porter or bag cost on this bill yet.</div>') +
-      '<h3 style="margin-top:12px">Porter charge</h3>' + (hasP ? '<div class="tiny mute">A Porter charge is already saved. Add another only for a second trip.</div>' : '') +
+      (S.user && (S.user.role === 'Owner' || S.user.role === 'Manager') ? '<h3 style="margin-top:12px">Porter charge (manager)</h3>' + (hasP ? '<div class="tiny mute">A Porter charge is already saved. Add another only for a second trip.</div>' : '') +
       '<div class="grid2"><div><label class="f">Porter fare ₹</label><input class="i num" id="cs_amt" inputmode="decimal"></div><div><label class="f">Paid from</label><select class="i" id="cs_from"><option value="Cash">Store cash</option><option value="Bank">Bank (cash short)</option></select></div>' +
-      '<div style="grid-column:span 2"><label class="f">Porter booking ID / note (optional)</label><input class="i" id="cs_ref" maxlength="120"></div></div><button class="btn gold block" id="cs_add" style="margin-top:8px">Save Porter charge</button>' +
+      '<div style="grid-column:span 2"><label class="f">Porter booking ID / note (optional)</label><input class="i" id="cs_ref" maxlength="120"></div></div><button class="btn gold block" id="cs_add" style="margin-top:8px">Save Porter charge</button>' : '<div class="tiny mute" style="margin-top:10px">The Porter fare is typed when billing. To correct it, ask a manager.</div>') +
       '<h3 style="margin-top:12px">Shopping bags given free</h3><div class="grid2"><div><label class="f">Size</label><select class="i" id="cs_sz"><option>Small</option><option>Medium</option><option>Large</option></select></div><div><label class="f">How many</label><input class="i num" id="cs_q" inputmode="numeric" value="1"></div></div>' +
       '<button class="btn block" id="cs_bag" style="margin-top:8px">Save bags</button>';
-    $('#cs_add', m).onclick = async e => {
+    m.querySelectorAll('[data-shot]').forEach(inp => inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(f); }).catch(() => null);
+      if (!b64) return toast('Could not read the photo', true);
+      const x = await run('Uploading and reading the fare…', () => call('billCostShot', { id: inp.dataset.shot, b64: b64, mime: f.type || 'image/jpeg' })).catch(() => null); if (!x) return;
+      if (/^OK/.test(x.check)) toast('Screenshot saved ✓ – fare ₹' + money(x.fare) + ' matches the bill'); else toast(x.check + ' – a manager must check it before the day close', true);
+      b.costs = x.costs; draw(x.costs);
+    });
+    m.querySelectorAll('[data-ok]').forEach(btn => btn.onclick = async e => {
+      if (!confirmTwice(e.target)) return;
+      const x = await run('Saving…', () => call('billCostOk', { id: btn.dataset.ok })).catch(() => null); if (!x) return;
+      toast('Fare accepted'); b.costs = x.costs; draw(x.costs);
+    });
+    if ($('#cs_add', m)) $('#cs_add', m).onclick = async e => {
       const a = num($('#cs_amt', m).value); if (!(a > 0)) return toast('Type the Porter fare', true);
       if (hasP && !confirmTwice(e.target)) return;
       const from = $('#cs_from', m).value;
@@ -2812,7 +2829,7 @@ async function saveBill() {
     pay: { mode: B.pay.mode, cash: num(B.pay.cash), upi: num(B.pay.upi), card: num(B.pay.card), other: 0 },
     delivery: B.dlv && B.dlv.on ? { porter: num(B.dlv.porter) || 0, from: B.dlv.from || 'Cash', ref: B.dlv.ref || '' } : null,
     bags: B.bags ? { Small: num(B.bags.Small), Medium: num(B.bags.Medium), Large: num(B.bags.Large) } : null };
-  if (B.dlv && B.dlv.on && String(B.dlv.porter || '').trim() && !(num(B.dlv.porter) > 0)) return toast('Porter charge: type the fare in ₹, or leave it blank to add it later', true);
+  if (B.dlv && B.dlv.on && !(num(B.dlv.porter) > 0)) return toast('Free delivery: type the Porter fare exactly as shown in the Porter app', true);
   let r;
   try { r = await run('Saving bill…', () => call('createBill', req)); } catch (e) { if (/Open in the Bill Events/.test(e.message)) refreshLists(true); if (/approv|code/i.test(e.message)) B.approval = null; refreshTotals(); return; }
   const bill = r.bill; if (r.contact) bill._contact = r.contact;
@@ -2990,7 +3007,7 @@ function billDone(b, fresh) {
     (live && !fresh && b.loc !== 'Event' && S.user && (S.user.role === 'Owner' || S.user.role === 'Manager') ? '<button class="btn ghost block" id="bd_mv">Billed at the wrong store? Move it</button>' : '') +
     (b.moves && b.moves.length ? '<div class="tiny mute" style="margin-top:6px">Moved from ' + esc(LOC_SHORT[b.moves[b.moves.length - 1].from] || b.moves[b.moves.length - 1].from) + ' by ' + esc(b.moves[b.moves.length - 1].by) + ' – ' + esc(b.moves[b.moves.length - 1].reason) + '</div>' : '') +
     (live && can('bill') ? (b.short ? '<div class="row"><button class="btn ghost grow" id="bd_shok">Balance received</button><button class="btn ghost grow" id="bd_shed">Change short</button></div>' : '<button class="btn ghost block" id="bd_sh">Customer paid less – record short payment</button>') : '') +
-    (live && can('bill') ? '<button class="btn ghost block" id="bd_dl">🚚 Porter charge / 🛍️ bags' + (b.delivery && b.delivery.free && !b.delivery.porter && !(b.costs || []).some(c => c.type === 'Porter') ? ' <span class="neg">(fare missing)</span>' : '') + '</button>' : '') +
+    (live && can('bill') ? ((b.costs || []).some(c => c.needShot && !c.shot) ? '<button class="btn gold block" id="bd_dl">📷 Upload Porter screenshot <span class="tiny">(needed for the day close)</span></button>' : '<button class="btn ghost block" id="bd_dl">🚚 Porter charge / 🛍️ bags' + (b.delivery && b.delivery.free && !b.delivery.porter && !(b.costs || []).some(c => c.type === 'Porter') ? ' <span class="neg">(fare missing)</span>' : '') + '</button>') : '') +
     (!fresh && can('cancelBill') && live ? '<button class="btn ghost block" id="bd_cx" style="color:var(--bad)">Cancel this bill…</button>' : '') +
     (fresh ? '<button class="btn gold block" id="bd_new">New bill</button>' : '') + '</div></div>');
   if ($('#bd_wa', m)) $('#bd_wa', m).onclick = () => { call('markBillSent', { no: b.no }).then(() => { B.today = null; loadToday(); }).catch(() => { }); };
@@ -4305,6 +4322,7 @@ async function dayCloseSheet(loc, date) {
       '<h3>4 · Card</h3><div class="grid2"><div><label class="f">Card machine settlement total</label>' + inp('dc_cs', val('Card settlement ₹', ''), 'from the settlement slip') + '</div><div id="dc_ke" class="dcres"></div></div>' +
       '<h3>5 · UPI</h3><div class="grid2"><div><label class="f">UPI received today</label>' + inp('dc_ur', val('UPI received ₹', f.bank.n && Math.abs(f.bank.upi - a.upi) < 0.01 ? f.bank.upi : ''), 'bank app / soundbox / ICICI') + '</div><div id="dc_ue" class="dcres"></div></div>' +
       '<label class="f" style="margin-top:10px">Notes (needed if anything does not tally)</label><textarea class="i" id="dc_no" rows="2">' + esc(val('Notes', '')) + '</textarea>' +
+      (R.porterPending && R.porterPending.length ? '<div class="warnbox bad" style="margin-top:12px">📷 <b>Porter screenshot needed before closing</b> (trips paid from store cash):' + R.porterPending.map(p => '<div style="margin-top:6px">' + esc(p.no) + ' · ₹' + money(p.amount) + ' – ' + esc(p.why) + ' <button class="btn sm gold" onclick="dlvCostSheet({no:\'' + esc(p.no) + '\',delivery:{free:true}})">Open</button></div>').join('') + '<div class="tiny" style="margin-top:6px">After uploading, close this screen and open the day close again.</div></div>' : '') +
       '<button class="btn gold block" id="dc_sv" style="margin-top:12px">' + (R.saved ? 'Save corrections' : 'Submit day close') + '</button>' +
       (R.canCheck && R.saved ? '<button class="btn ghost block" id="dc_ck" style="margin-top:8px">' + (sv.Status === 'Checked' ? 'Reopen this day' : 'Mark as checked ✓') + '</button>' : '') +
       (R.history.length ? '<h3>Last closings – ' + esc(LOC_SHORT[R.loc] || R.loc) + '</h3><div class="tscroll"><table class="t"><tr><th>Day</th><th class="n">Cash</th><th class="n">Card</th><th class="n">UPI</th><th>By</th></tr>' + R.history.map(h => '<tr><td class="nowrap">' + esc(h.date.split('-').reverse().join('-')) + '</td>' + ['cash', 'card', 'upi'].map(k => '<td class="n" style="color:' + (Math.abs(h[k]) >= 1 ? 'var(--bad)' : 'inherit') + '">' + (Math.abs(h[k]) >= 1 ? (h[k] > 0 ? '+' : '−') + rs(Math.abs(h[k])) : '✓') + '</td>').join('') + '<td class="small">' + esc(h.by) + (h.status === 'Checked' ? ' ✓' : '') + '</td></tr>').join('') + '</table></div>' : '');
@@ -5340,7 +5358,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = 'bd3fe27cc5';
+<script>window.NV_BUILD = '7a371aa4e8';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
