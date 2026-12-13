@@ -2684,9 +2684,9 @@ async function dlvCostSheet(b) {
     const live = costs.filter(c => c.status !== 'Removed'), hasP = live.some(c => c.type === 'Porter');
     $('.sb', m).innerHTML = (b.delivery && b.delivery.free ? '<div class="okbox">🚚 Free delivery on this bill (prints “Delivery – FREE”)</div>' : '<div class="small mute">Saving a Porter charge marks this bill “Delivery – FREE”.</div>') +
       (live.length ? '<table class="t" style="margin-top:8px">' + live.map(c => '<tr><td>' + esc(c.item) + (c.qty > 1 ? ' × ' + c.qty : '') + '<div class="tiny mute">' + esc(c.from) + (c.pv ? ' · ' + esc(c.pv) : '') + (c.note ? ' · ' + esc(c.note) : '') + ' · ' + esc(c.by) + '</div>' +
-        (c.needShot ? (!c.shot ? '<div class="tiny neg" style="margin-top:4px">📷 Porter screenshot not uploaded – the day close is blocked</div><label class="btn sm gold" style="margin-top:4px;display:inline-block">📷 Upload Porter screenshot<input type="file" accept="image/*" data-shot="' + esc(c.id) + '" style="display:none"></label>'
+        (c.needShot ? (!c.shot ? '<div class="tiny neg" style="margin-top:4px">📷 Porter screenshot not uploaded – the day close is blocked</div><label class="btn sm gold" style="margin-top:4px;display:inline-block">📷 Upload trip screenshot (Porter / Rapido…)<input type="file" accept="image/*" data-shot="' + esc(c.id) + '" style="display:none"></label>'
           : '<div class="tiny ' + (/^OK/.test(c.check) ? '' : 'neg') + '" style="margin-top:4px">📷 Screenshot uploaded' + (c.shotBy ? ' by ' + esc(c.shotBy) : '') + ' · ' + esc(c.check || '') + '</div>' +
-            (/^OK/.test(c.check) ? '' : '<label class="btn sm ghost" style="margin-top:4px;display:inline-block">Upload again<input type="file" accept="image/*" data-shot="' + esc(c.id) + '" style="display:none"></label>' + (S.user && (S.user.role === 'Owner' || S.user.role === 'Manager') ? ' <button class="btn sm ghost" data-ok="' + esc(c.id) + '">✓ Fare checked – accept</button>' : ''))) : '') +
+            (/^OK/.test(c.check) ? (S.user && (S.user.role === 'Owner' || S.user.role === 'Manager') ? '<label class="btn sm ghost" style="margin-top:4px;display:inline-block">Replace screenshot<input type="file" accept="image/*" data-shot="' + esc(c.id) + '" style="display:none"></label>' : '') : '<label class="btn sm ghost" style="margin-top:4px;display:inline-block">Upload again<input type="file" accept="image/*" data-shot="' + esc(c.id) + '" style="display:none"></label>' + (S.user && (S.user.role === 'Owner' || S.user.role === 'Manager') ? ' <button class="btn sm ghost" data-ok="' + esc(c.id) + '">✓ Fare checked – accept</button>' : ''))) : '') +
         '</td><td class="n">₹' + money(c.amount) + '</td>' +
         (can('sales') ? '<td style="width:1%"><button class="btn sm ghost" data-rm="' + esc(c.id) + '">Remove</button></td>' : '') + '</tr>').join('') + '</table>' : '<div class="small mute" style="margin-top:8px">No Porter or bag cost on this bill yet.</div>') +
       (S.user && (S.user.role === 'Owner' || S.user.role === 'Manager') ? '<h3 style="margin-top:12px">Porter charge (manager)</h3>' + (hasP ? '<div class="tiny mute">A Porter charge is already saved. Add another only for a second trip.</div>' : '') +
@@ -5358,7 +5358,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = '7a371aa4e8';
+<script>window.NV_BUILD = '1c3f490885';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
