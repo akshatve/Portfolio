@@ -598,7 +598,7 @@ async function labelSheet(sku) {
   draw();
 }
 
-/* ───────────── POUCH STICKERS (v18.73) – 4 × 6 inch back sticker for generic pouches (home delivery) ───────────── */
+/* ───────────── POUCH STICKERS (v18.74) – back sticker for generic pouches (home delivery): 4 × 3 inch (default) or 4 × 6 inch ───────────── */
 // Label content per product, keyed by GTIN. Price, MRP and barcode come live from Products.
 const POUCH = {
   '8906222850534': {
@@ -699,14 +699,14 @@ function pouchCanvas(p, meta, k, imgs, sc) {
   cv.nvOver = y > by - .5;   // content ran into the price box
   return cv;
 }
-function pouchDraw(p, meta, k, imgs) { let sc = 1, cv; do { cv = pouchCanvas(p, meta, k, imgs, sc); sc -= .04; } while (cv.nvOver && sc > .8); return cv; }
-async function printPouch(p, n, meta) {
+function pouchDraw(p, meta, k, imgs, size) { const f = size === '4x6' ? pouchCanvas : pouchCanvas3; let sc = 1, cv; do { cv = f(p, meta, k, imgs, sc); sc -= .04; } while (cv.nvOver && sc > .8); return cv; }
+async function printPouch(p, n, meta, size) {
   if (typeof PRINT_PAGE === 'undefined' || typeof packBits !== 'function') return toast('Printing is not available on this screen', true);
   try { await loadQr(); } catch (e) { }
-  const imgs = await pouchLoadImgs(), lo = pouchDraw(p, meta, 8, imgs), hi = pouchDraw(p, meta, 16, imgs), H = lo.height;
+  const imgs = await pouchLoadImgs(), lo = pouchDraw(p, meta, 8, imgs, size), hi = pouchDraw(p, meta, 16, imgs, size), H = lo.height;
   const big = document.createElement('canvas'); big.width = lo.width; big.height = H * n; const bx = big.getContext('2d'); for (let i = 0; i < n; i++) bx.drawImage(lo, 0, i * H);
   const png = hi.toDataURL('image/png'), pngs = []; for (let i = 0; i < n; i++) pngs.push(png);
-  const job = Object.assign(packBits(big), { png: png, pngs: pngs, no: n + ' pouch sticker' + (n > 1 ? 's' : ''), mm: 101.6, lab: { w: 101.6, h: 152.4, px: H } });
+  const job = Object.assign(packBits(big), { png: png, pngs: pngs, no: n + ' pouch sticker' + (n > 1 ? 's' : ''), mm: 101.6, lab: { w: 101.6, h: size === '4x6' ? 152.4 : 76.2, px: H } });
   if (printWin && !printWin.closed) { try { printWin.postMessage({ nvjob: job }, '*'); printWin.focus(); return; } catch (e) { } }
   const html = PRINT_PAGE.replace('/*JOB*/null', () => JSON.stringify(job));
   const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
@@ -717,8 +717,9 @@ function viewPouch() {
   const ls = { get(k, d) { try { return localStorage.getItem('nv_pouch_' + k) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('nv_pouch_' + k, v); } catch (e) { } } };
   const today = new Date(), iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
   const ps = pouchProducts();
-  $('#view').innerHTML = '<div class="card"><h3>🏷 Pouch stickers · 4 × 6 inch</h3><div class="small mute">Back sticker for the generic Nutvique pouch (home delivery). It carries everything FSSAI needs – ingredients, allergens, nutrition, both FSSAI licences, MRP, our price, barcode and QR. Prices come straight from the app. Print on 4 × 6 inch (100 × 150 mm) stickers at 100% (actual size).</div>' +
+  $('#view').innerHTML = '<div class="card"><h3>🏷 Pouch stickers</h3><div class="small mute">Back sticker for the generic Nutvique pouch (home delivery). It carries everything FSSAI needs – ingredients, allergens, nutrition, both FSSAI licences, MRP, our price, barcode and QR. Prices come straight from the app. Brand, logo, veg mark and net quantity are not on the 4 × 3 sticker – they are on the front of the pouch. Print at 100% (actual size).</div>' +
     '<div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px">' +
+    fld('Sticker size', '<select class="i" id="pc_sz"><option value="4x3">4 × 3 inch (100 × 75 mm)</option><option value="4x6">4 × 6 inch (100 × 150 mm)</option></select>') +
     fld('Batch No.', '<input class="i" id="pc_b" value="' + esc(ls.get('batch', '')) + '" placeholder="e.g. bulk bag lot">') +
     fld('Date of packaging', '<input class="i" id="pc_d" type="date" value="' + iso + '">') +
     fld('Best before', '<input class="i" id="pc_bb" placeholder="DD/MM/YYYY">') + '</div>' +
@@ -734,8 +735,9 @@ function viewPouch() {
   const preview = async () => {
     try { await loadQr(); } catch (e) { }
     const imgs = await pouchLoadImgs();
-    ps.forEach(p => { const box = $('[data-pv="' + p.sku + '"]'); if (!box) return; const cv = pouchDraw(p, meta(), 6, imgs); cv.style.width = '100%'; cv.style.maxWidth = '300px'; cv.style.border = '1px solid #ccc'; cv.style.borderRadius = '6px'; box.innerHTML = ''; box.appendChild(cv); });
+    ps.forEach(p => { const box = $('[data-pv="' + p.sku + '"]'); if (!box) return; const cv = pouchDraw(p, meta(), 8, imgs, $('#pc_sz').value); cv.style.width = '100%'; cv.style.maxWidth = $('#pc_sz').value === '4x6' ? '300px' : '420px'; cv.style.border = '1px solid #ccc'; cv.style.borderRadius = '6px'; box.innerHTML = ''; box.appendChild(cv); });
   };
+  $('#pc_sz').value = ls.get('size', '4x3'); $('#pc_sz').onchange = () => { ls.set('size', $('#pc_sz').value); preview(); };
   autoBB();
   $('#pc_b').oninput = () => { ls.set('batch', $('#pc_b').value.trim()); };
   $('#pc_b').onchange = preview; $('#pc_bb').onchange = preview;
@@ -743,9 +745,74 @@ function viewPouch() {
   $$('[data-pp]').forEach(b => b.onclick = () => {
     const p = S.bySku[b.dataset.pp], n = Math.round(num($('[data-pn="' + b.dataset.pp + '"]').value));
     if (!n || n < 1) return toast('Enter how many stickers', true); if (n > 50) return toast('Up to 50 stickers at a time', true);
-    printPouch(p, n, meta());
+    printPouch(p, n, meta(), $('#pc_sz').value);
   });
   preview();
+}
+
+/** 4 × 3 inch (101.6 × 76.2 mm) back sticker – no brand, logo, veg mark or net qty (those are on the front of the pouch). */
+function pouchCanvas3(p, meta, k, imgs, sc) {
+  sc = sc || 1;
+  const info = POUCH[String(p.gtin || '')], Wmm = 101.6, Hmm = 76.2, M = 2.5, cv = document.createElement('canvas');
+  cv.width = Math.round(Wmm * k); cv.height = Math.round(Hmm * k);
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = '#000'; x.strokeStyle = '#000'; x.textBaseline = 'alphabetic';
+  const X = v => v * k, pt = s => s * 0.3528 * sc;
+  const font = (s, b) => { x.font = (b ? '700 ' : '400 ') + (pt(s) * k).toFixed(2) + 'px Arial, Helvetica, sans-serif'; };
+  const tw = (t, s, b) => { font(s, b); return x.measureText(t).width / k; };
+  const text = (t, xm, ym, s, b, al) => { font(s, b); x.textAlign = al || 'left'; x.fillText(t, X(xm), X(ym)); x.textAlign = 'left'; };
+  const line = (x1, y1, x2, y2, w) => { x.lineWidth = Math.max(1, X(w || .2)); x.beginPath(); x.moveTo(X(x1), X(y1)); x.lineTo(X(x2), X(y2)); x.stroke(); };
+  const rect = (x0, y0, w, h, lw) => { x.lineWidth = Math.max(1, X(lw || .25)); x.strokeRect(X(x0), X(y0), X(w), X(h)); };
+  const wrap = (runs, x0, y0, w, s, lh) => {
+    lh = lh || pt(s) * 1.18; const words = []; runs.forEach(([t, b]) => String(t).split(' ').forEach(wd => { if (wd) words.push([wd, b]); }));
+    let ln = [], cur = 0, y = y0 + pt(s) * 0.82; const sp = tw(' ', s, false);
+    const flush = () => { let xx = x0; ln.forEach(([wd, b]) => { text(wd, xx, y, s, b); xx += tw(wd, s, b) + sp; }); y += lh; ln = []; cur = 0; };
+    words.forEach(([wd, b]) => { const ww = tw(wd, s, b); if (ln.length && cur + sp + ww > w) flush(); cur += (ln.length ? sp : 0) + ww; ln.push([wd, b]); });
+    if (ln.length) flush(); return y - lh + pt(s) * 0.3;
+  };
+  const pr = labelPrice(p), net = info.net || num(p.net) || 0, g = String(p.gtin || ''), FW = Wmm - 2 * M, B = 6;
+  const nm = String(p.name || '').replace(/^Nutvique\s+/i, '').replace(/\s+\d+\s*g$/i, '');
+  // name + ingredients + allergen
+  let y = M;
+  text(nm, M, y + pt(9) * .8, 9, true); text(info.desc, M + tw(nm + '  ', 9, true), y + pt(9) * .8, 6.5, false);
+  y += pt(9) * 1.05; line(M, y, Wmm - M, y, .3); y += .5;
+  y = wrap([['Ingredients:', true], [info.ing, false]], M, y, FW, 6.5) + .5;
+  const ay = y; y = wrap([['Allergen: ' + info.allergen, true]], M + 1, y + .5, FW - 2, 6.5) + .4; rect(M, ay, FW, y - ay); y += 1;
+  // nutrition (left) + manufacturer / packer (right)
+  const tW = 48, c = [M, M + 17.5, M + 28, M + 39, M + tW], rh = pt(B) * 1.2, top = y;
+  x.fillRect(X(M), X(y), X(tW), X(rh * 1.05));
+  x.fillStyle = '#fff'; text('Nutrition', M + .6, y + rh - .55, B, true);
+  ['Per 100 g', 'Per ' + info.serve + ' g', '%RDA*'].forEach((h, i) => text(h, c[i + 2] - .6, y + rh - .55, B, true, 'right')); x.fillStyle = '#000';
+  const ty = y; y += rh * 1.05;
+  info.nut.forEach(r => { const n = r[0] === 'Total Carbohydrate' ? 'Carbohydrate' : r[0]; text(n, M + (r[4] ? 2 : .6), y + rh - .55, B, false); for (let i = 1; i < 4; i++) text(r[i], c[i + 1] - .6, y + rh - .55, B, false, 'right'); y += rh; line(M, y, M + tW, y, .12); });
+  rect(M, ty, tW, y - ty, .2); [1, 2, 3].forEach(i => line(c[i], ty, c[i], y, .12));
+  y = wrap([['Serve size ' + info.serve + ' g (approx. ' + Math.round(net / info.serve) + ' serves per pack). *%RDA per serve, based on a 2000 kcal diet (ICMR-NIN).', false]], M, y + .2, tW, 5.5);
+  const rx = M + tW + 2.5, rw = Wmm - M - rx; let yr = top;
+  [POUCH_MAKER, POUCH_PACKER].forEach((o, i) => {
+    yr = wrap([[o.t, true], [o.a, false]], rx, yr, rw, B) + .4;
+    let lx = rx; if (imgs.fssai) { const h = 3.4, w = h * imgs.fssai.width / imgs.fssai.height; x.drawImage(imgs.fssai, X(rx), X(yr), X(w), X(h)); lx += w + .8; }
+    text('Lic. No. ' + o.lic, lx, yr + 2.6, 6.5, true); yr += 4.2;
+  });
+  yr = wrap([['Country of Origin:', true], [info.origin, false]], rx, yr, rw, B) + .4;
+  yr = wrap([['Storage:', true], ['Cool, dry place away from sunlight. After opening, keep airtight and refrigerate.', false]], rx, yr, rw, B) + .4;
+  yr = wrap([['Customer Care:', true], ['Nutzy Foods Pvt Ltd (address above), 0120 327 2096, care@nutzyfoods.com', false]], rx, yr, rw, B);
+  y = Math.max(y, yr) + .8;
+  // bottom strip: price | batch | barcode | QR
+  const bh = 12.6, by = Hmm - M - bh; rect(M, by, FW, bh, .3);
+  const rs = v => '₹ ' + Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  let px = M + 1; text('MRP ' + rs(pr.mrp), px, by + 3.6, 9, true); text('Our Price ' + rs(pr.sell), px, by + 6.9, 7.5, true);
+  text('(Incl. of all taxes)', px, by + 9.2, 5.8, false);
+  if (net) text('Unit Sale Price: ₹ ' + (pr.mrp / net).toFixed(2) + ' per g', px, by + 11.6, 5.8, false);
+  const bx0 = M + 30; line(bx0, by, bx0, by + bh, .2);
+  const flds = [['Batch No.', meta.batch], ['Pkd. Date', meta.pkd], ['Best Before', meta.bb]], lw = 13;
+  flds.forEach(([l, v], i) => { const yy = by + 3.3 + i * 3.9; text(l, bx0 + 1, yy, 6, true); if (v) text(v, bx0 + 1 + lw, yy, 6.5, true); else line(bx0 + 1 + lw, yy + .4, bx0 + 28, yy + .4, .15); });
+  const qs = 10.8, qx = Wmm - M - .8 - qs;
+  if (typeof qrcode === 'function' && info.url) {
+    const q = qrcode(0, 'M'); q.addData(info.url); q.make(); const n = q.getModuleCount(), s = Math.max(1, Math.floor(X(qs) / n)), off = X(qx) + (X(qs) - s * n) / 2;
+    for (let r = 0; r < n; r++) for (let cc = 0; cc < n; cc++) if (q.isDark(r, cc)) x.fillRect(Math.round(off + cc * s), Math.round(X(by + (bh - qs) / 2) + r * s), s, s);
+  }
+  if (ean13Ok(g)) { const m = Math.max(1, Math.round(k * .26)), bw = 106 * m / k; ean13Draw(x, g, X(qx - 1 - bw), X(by + 1.2), m, X(8.2)); }
+  cv.nvOver = y > by - .3;
+  return cv;
 }
 
 /* ───────────── product picker ───────────── */
@@ -5509,7 +5576,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = '3d427a769d';
+<script>window.NV_BUILD = 'dd3531e1e4';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
