@@ -2480,7 +2480,7 @@ function gstOf(l) { if (/^NV-GFT-/.test(l.sku || '') && B.lines.some(x => x !== 
 function calcNow() {
   if (B.comp && B.comp.on) return billCalc(B.lines.map(l => ({ qty: lineQty(l), rate: l.rate, discPct: 100, gst: gstOf(l) })), 0, interState());
   if (B.billPct && !B.coupon) B.billDisc = Math.round(billBase() * num(B.billPct)) / 100;
-  const ls = B.lines.map(l => ({ qty: lineQty(l), rate: l.rate, discPct: xmasOk(l) ? (xmasKind(l.sku) === 'honey' ? 50 : 100) : (B.coupon || l.xmas ? 0 : l.discPct), gst: gstOf(l) }));
+  const ls = B.lines.map(l => ({ qty: lineQty(l), rate: xmasRate(l), discPct: xmasOk(l) ? (xmasKind(l.sku) === 'honey' ? 50 : 100) : (B.coupon || l.xmas ? 0 : l.discPct), gst: gstOf(l) }));
   if (B.coupon) { const g = billCalc(ls, 0, interState()).totals.gross; return billCalc(ls, g >= B.coupon.min ? Math.round(g * B.coupon.pct) / 100 : 0, interState()); }
   const rx = billCalc(ls, B.billDisc, interState()); rx.totals.xmas = xmasDisc(); return rx;
 }
@@ -2679,8 +2679,8 @@ function lineCard(l, i, c) {
   if (l.unit === 'kg' && num(l.rate) > 0) h += '<div class="agr"><label>Weigh for ₹</label><input class="i" data-f="worth" inputmode="decimal" placeholder="e.g. 500" value="' + esc(l.worth || '') + '"><span class="wth">' + (num(l.worth) > 0 ? worthTxt(l) : 'worth – weight fills in') + '</span></div>';
   if (!noDisc() && !B.coupon && !l.xmas && num(l.rate) > 0) h += '<div class="agr"><label>Agreed price ₹</label><input class="i" data-f="agreed" inputmode="decimal" placeholder="agreed price" value="' + esc(l.agreed || '') + '"><span class="agp">' + (num(l.discPct) ? r2c(num(l.discPct)) + '% off' : '') + '</span></div>';
   if (l.sku && xmasKind(l.sku) && xmasOn() && !(B.comp && B.comp.on)) { const k = xmasKind(l.sku), xr = xmasRest(l);
-    h += '<div class="tiny" style="margin-top:6px;background:#fde8ec;padding:6px 8px;border-radius:8px">🎄 ' + (l.xmas ? (xmasOk(l) ? '<b>Christmas offer applied – ' + (k === 'honey' ? '50% off' : 'FREE') + '</b>' : '<span class="neg">Christmas offer needs ₹1,500 of other items (now ₹' + money(xr) + ')' + (lineQty(l) !== 1 ? ' and quantity 1' : '') + '</span>') + ' · <a href="#" data-xm="' + i + '">remove offer</a>'
-      : 'Christmas offer: ' + (k === 'honey' ? '50% off' : 'free') + ' on ONE pack when the other items are ₹1,500+ · ' + (B.lines.some(x => x.xmas) ? '<span class="mute">already used on this bill</span>' : '<a href="#" data-xm="' + i + '">apply offer</a>')) + '</div>'; }
+    h += '<div class="tiny" style="margin-top:6px;background:#fde8ec;padding:6px 8px;border-radius:8px">🎄 ' + (l.xmas ? (xmasOk(l) ? '<b>Christmas offer applied – ' + (k === 'honey' ? '50% off MRP: ₹' + money(xmasRate(l) / 2) : 'FREE') + '</b>' : '<span class="neg">Christmas offer needs ₹1,500 of other items (now ₹' + money(xr) + ')' + (lineQty(l) !== 1 ? ' and quantity 1' : '') + '</span>') + ' · <a href="#" data-xm="' + i + '">remove offer</a>'
+      : 'Christmas offer: ' + (k === 'honey' ? '50% off MRP' : 'free') + ' on ONE pack when the other items are ₹1,500+ · ' + (B.lines.some(x => x.xmas) ? '<span class="mute">already used on this bill</span>' : '<a href="#" data-xm="' + i + '">apply offer</a>')) + '</div>'; }
   if (l.sku && /^NV-HMP-/.test(l.sku)) h += '<div class="tiny" style="margin-top:6px;background:var(--warnbg);padding:6px 8px;border-radius:8px">🎁 <b>In each hamper:</b> ' + esc(partsTxt(l.parts || hamperRecipe(l.sku))) + (B.loc === 'Event' ? ' <span class="mute">(event stock is not moved)</span>' : '') + ' <a href="#" data-hp="' + i + '">change</a></div>';
   if (l.unit === 'kg') h += '<div class="qk">' + (IN_APP ? '<button data-w="' + i + '" class="sw">⚖ Scale</button>' : '') + [100, 200, 250, 500, 1000].map(g => '<button data-g="' + g + '">' + (g >= 1000 ? g / 1000 + ' kg' : g + ' g') + '</button>').join('') + '</div>';
   h += '<div class="tiny mute" style="margin-top:4px">' + (l.sku ? esc(l.sku) + ' · ' : '') + 'HSN ' + esc(l.hsn || '–') + ' · GST ' + (gstOf(l) || dfltGst()) + '%' + (gstOf(l) != l.gst ? ' (filled box)' : '') +
@@ -2813,7 +2813,8 @@ function xmasOn() { const t = new Date(), s = t.getFullYear() + '-' + String(t.g
 function xmasKind(sku) { return XM_HONEY.indexOf(sku) >= 0 ? 'honey' : XM_FD.indexOf(sku) >= 0 ? 'fruit' : ''; }
 function xmasRest(skip) { return Math.round(B.lines.reduce((a, l) => { if (l === skip) return a; const g = Math.round(lineQty(l) * num(l.rate) * 100) / 100; return a + g - Math.round(g * Math.min(Math.max(num(l.discPct), 0), 100)) / 100; }, 0) * 100) / 100; }
 function xmasOk(l) { return !!(l && l.xmas && xmasOn() && xmasKind(l.sku) && lineQty(l) === 1 && xmasRest(l) >= 1500 && !(B.comp && B.comp.on)); }
-function xmasDisc() { const l = B.lines.find(xmasOk); return l ? Math.round(num(l.rate) * (xmasKind(l.sku) === 'honey' ? 50 : 100)) / 100 : 0; }
+function xmasRate(l) { const p = S.bySku[l.sku] || {}; return xmasOk(l) && xmasKind(l.sku) === 'honey' && num(p.mrp) > 0 ? num(p.mrp) : l.rate; }   // v18.78: 50% off the MRP
+function xmasDisc() { const l = B.lines.find(xmasOk); return l ? Math.round(num(xmasRate(l)) * (xmasKind(l.sku) === 'honey' ? 50 : 100)) / 100 : 0; }
 function xmasToggle(i) {
   const l = B.lines[i]; if (!l) return;
   if (l.xmas) { l.xmas = false; const o = B.lines.find(x => x !== l && x.sku === l.sku && !x.xmas); if (o) { o.inQty = String(num(o.inQty) + 1); B.lines.splice(i, 1); } drawBill(); return; }
@@ -5617,7 +5618,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = '68e36c4ec1';
+<script>window.NV_BUILD = 'c64897eec1';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
