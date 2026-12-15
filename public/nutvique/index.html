@@ -2480,9 +2480,9 @@ function gstOf(l) { if (/^NV-GFT-/.test(l.sku || '') && B.lines.some(x => x !== 
 function calcNow() {
   if (B.comp && B.comp.on) return billCalc(B.lines.map(l => ({ qty: lineQty(l), rate: l.rate, discPct: 100, gst: gstOf(l) })), 0, interState());
   if (B.billPct && !B.coupon) B.billDisc = Math.round(billBase() * num(B.billPct)) / 100;
-  const ls = B.lines.map(l => ({ qty: lineQty(l), rate: l.rate, discPct: B.coupon ? 0 : l.discPct, gst: gstOf(l) }));
+  const ls = B.lines.map(l => ({ qty: lineQty(l), rate: l.rate, discPct: xmasOk(l) ? (xmasKind(l.sku) === 'honey' ? 50 : 100) : (B.coupon || l.xmas ? 0 : l.discPct), gst: gstOf(l) }));
   if (B.coupon) { const g = billCalc(ls, 0, interState()).totals.gross; return billCalc(ls, g >= B.coupon.min ? Math.round(g * B.coupon.pct) / 100 : 0, interState()); }
-  return billCalc(ls, B.billDisc, interState());
+  const rx = billCalc(ls, B.billDisc, interState()); rx.totals.xmas = xmasDisc(); return rx;
 }
 /* ───── customer: referral code, referred-by, coupons ───── */
 let custT = null;
@@ -2590,6 +2590,7 @@ function drawBill() {
       (can('events') ? '<button class="btn sm" id="b_addev" style="margin-top:8px">+ Add event</button>' : '') + '</div>' : '') +
     '<div class="bwrap"><div>' +
     heldBar() +
+    (xmasOn() ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="tiny mute">🎄 Combos:</span>' + XM_COMBOS.map((c, k) => '<button class="btn sm ghost" onclick="addCombo(' + k + ')">' + c[0] + '</button>').join('') + '</div>' : '') +
     '<div class="bsrch"><input id="bq" type="search" placeholder="Type item name, SKU or scan barcode…" autocomplete="off" value="' + esc(B.search) + '"><div id="bres"></div></div>' +
     '<div id="blines">' + (B.lines.length ? B.lines.map((l, i) => lineCard(l, i, c.lines[i])).join('') : '<div class="empty small">No items yet. Search above' + (IN_APP ? ', tap 📷 to scan barcodes' : '') + (can('otherItem') ? ', or <a href="#" id="b_oth0">add an item that is not in the list</a>.' : '.') + '</div>') + '</div>' +
     (B.lines.length && can('otherItem') ? '<div style="margin-top:8px"><button class="btn sm ghost" id="b_oth">+ Item not in the list</button></div>' : '') +
@@ -2631,6 +2632,7 @@ function drawBill() {
   else if (window.innerWidth > 900) $('#bq').focus();
 }
 function discInfo(t) {
+  if (t.xmas) t = Object.assign({}, t, { disc: Math.round((t.disc - t.xmas) * 100) / 100 });   // v18.77 the Christmas offer needs no approval
   const pct = t.gross ? Math.round(t.disc / t.gross * 10000) / 100 : 0, L = discLimits();
   if (!(t.disc > 0) || B.coupon) return { pct: 0, need: '' };
   if (isOwner()) return { pct: pct, need: '' };
@@ -2645,6 +2647,7 @@ function totHtml(t) {
   return '<div><span>Items total (incl. GST)</span><span>₹' + money(t.gross) + '</span></div>' +
     (B.coupon && !t.disc ? '<div class="neg"><span>Coupon needs a bill of ₹' + B.coupon.min + '+</span><span></span></div>' : '') +
     (t.disc ? '<div><span>' + (B.coupon ? 'Coupon ' + esc(B.coupon.code) : 'Discount') + ' (' + (t.gross ? Math.round(t.disc / t.gross * 1000) / 10 : 0) + '%)</span><span>− ₹' + money(t.disc) + '</span></div>' : '') +
+    (t.xmas ? '<div class="tiny"><span>🎄 incl. Christmas offer</span><span>− ₹' + money(t.xmas) + '</span></div>' : '') +
     '<div class="mute"><span>Taxable value</span><span>₹' + money(t.taxable) + '</span></div>' +
     (inter ? '<div class="mute"><span>IGST</span><span>₹' + money(t.igst) + '</span></div>' : '<div class="mute"><span>CGST + SGST</span><span>₹' + money(t.cgst) + ' + ₹' + money(t.sgst) + '</span></div>') +
     (t.roundOff ? '<div class="mute"><span>Round off</span><span>' + (t.roundOff > 0 ? '+' : '−') + ' ₹' + money(Math.abs(t.roundOff)) + '</span></div>' : '') +
@@ -2671,10 +2674,13 @@ function lineCard(l, i, c) {
     (l.unit === 'kg' ? '<select class="i" data-f="inUnit"><option value="g"' + (l.inUnit === 'g' ? ' selected' : '') + '>g</option><option value="kg"' + (l.inUnit === 'kg' ? ' selected' : '') + '>kg</option></select>' :
       (l.sku ? '<span class="mute">pcs</span>' : '<select class="i" data-f="unit"><option value="pcs">pcs</option><option value="kg"' + (l.unit === 'kg' ? ' selected' : '') + '>kg</option></select>')) +
     '<span class="mute small">× ₹' + money(l.rate) + (l.unit === 'kg' ? '/kg' : '') + '</span>' +
-    (noDisc() || B.coupon ? '' : '<input class="i dsc" data-f="discPct" inputmode="decimal" placeholder="Disc %" value="' + (l.discPct ? r2c(num(l.discPct)) : '') + '">') +
+    (noDisc() || B.coupon || l.xmas ? '' : '<input class="i dsc" data-f="discPct" inputmode="decimal" placeholder="Disc %" value="' + (l.discPct ? r2c(num(l.discPct)) : '') + '">') +
     '<span class="amt">₹' + money(c ? c.amount : 0) + '</span></div>';
   if (l.unit === 'kg' && num(l.rate) > 0) h += '<div class="agr"><label>Weigh for ₹</label><input class="i" data-f="worth" inputmode="decimal" placeholder="e.g. 500" value="' + esc(l.worth || '') + '"><span class="wth">' + (num(l.worth) > 0 ? worthTxt(l) : 'worth – weight fills in') + '</span></div>';
-  if (!noDisc() && !B.coupon && num(l.rate) > 0) h += '<div class="agr"><label>Agreed price ₹</label><input class="i" data-f="agreed" inputmode="decimal" placeholder="agreed price" value="' + esc(l.agreed || '') + '"><span class="agp">' + (num(l.discPct) ? r2c(num(l.discPct)) + '% off' : '') + '</span></div>';
+  if (!noDisc() && !B.coupon && !l.xmas && num(l.rate) > 0) h += '<div class="agr"><label>Agreed price ₹</label><input class="i" data-f="agreed" inputmode="decimal" placeholder="agreed price" value="' + esc(l.agreed || '') + '"><span class="agp">' + (num(l.discPct) ? r2c(num(l.discPct)) + '% off' : '') + '</span></div>';
+  if (l.sku && xmasKind(l.sku) && xmasOn() && !(B.comp && B.comp.on)) { const k = xmasKind(l.sku), xr = xmasRest(l);
+    h += '<div class="tiny" style="margin-top:6px;background:#fde8ec;padding:6px 8px;border-radius:8px">🎄 ' + (l.xmas ? (xmasOk(l) ? '<b>Christmas offer applied – ' + (k === 'honey' ? '50% off' : 'FREE') + '</b>' : '<span class="neg">Christmas offer needs ₹1,500 of other items (now ₹' + money(xr) + ')' + (lineQty(l) !== 1 ? ' and quantity 1' : '') + '</span>') + ' · <a href="#" data-xm="' + i + '">remove offer</a>'
+      : 'Christmas offer: ' + (k === 'honey' ? '50% off' : 'free') + ' on ONE pack when the other items are ₹1,500+ · ' + (B.lines.some(x => x.xmas) ? '<span class="mute">already used on this bill</span>' : '<a href="#" data-xm="' + i + '">apply offer</a>')) + '</div>'; }
   if (l.sku && /^NV-HMP-/.test(l.sku)) h += '<div class="tiny" style="margin-top:6px;background:var(--warnbg);padding:6px 8px;border-radius:8px">🎁 <b>In each hamper:</b> ' + esc(partsTxt(l.parts || hamperRecipe(l.sku))) + (B.loc === 'Event' ? ' <span class="mute">(event stock is not moved)</span>' : '') + ' <a href="#" data-hp="' + i + '">change</a></div>';
   if (l.unit === 'kg') h += '<div class="qk">' + (IN_APP ? '<button data-w="' + i + '" class="sw">⚖ Scale</button>' : '') + [100, 200, 250, 500, 1000].map(g => '<button data-g="' + g + '">' + (g >= 1000 ? g / 1000 + ' kg' : g + ' g') + '</button>').join('') + '</div>';
   h += '<div class="tiny mute" style="margin-top:4px">' + (l.sku ? esc(l.sku) + ' · ' : '') + 'HSN ' + esc(l.hsn || '–') + ' · GST ' + (gstOf(l) || dfltGst()) + '%' + (gstOf(l) != l.gst ? ' (filled box)' : '') +
@@ -2748,6 +2754,7 @@ function bindBill() {
     $$('[data-g]', el).forEach(b => b.onclick = () => { l.worth = ''; l.inUnit = 'g'; l.inQty = b.dataset.g; if (+b.dataset.g >= 1000) { l.inUnit = 'kg'; l.inQty = String(+b.dataset.g / 1000); } drawBill(); });
   });
   $$('[data-del]').forEach(b => b.onclick = () => { B.lines.splice(+b.dataset.del, 1); drawBill(); });
+  $$('[data-xm]').forEach(b => b.onclick = e => { e.preventDefault(); xmasToggle(+b.dataset.xm); });
   $$('[data-hp]').forEach(a => a.onclick = e => { e.preventDefault(); const l = B.lines[+a.dataset.hp]; hamperEditor(l.sku, l.parts || hamperRecipe(l.sku), p => { l.parts = p; drawBill(); }, 'For this bill only – the saved recipe stays as it is.'); });
   $('#b_ph').oninput = e => { B.cust.phone = e.target.value.replace(/[^\d+ ]/g, ''); custLookup(); };
   drawCust(); custLookup();
@@ -2800,9 +2807,36 @@ function drawRes() {
     : '<div class="empty small">No product matches “' + esc(q) + '”.</div>') + '</div>';
   $$('.li', box).forEach(li => li.onmousedown = e => { e.preventDefault(); addItem(li.dataset.sku); });
 }
+// v18.77 Christmas offer (1–31 Dec 2026) + ready-to-order combos – the server checks everything again
+const XM_HONEY = ['EXT-ORGANICYELLOWB', 'EXT-ORGANICYELLOWH', 'EXT-ORGANICYELLOWJ', 'EXT-ORGANICYELLOWL-2', 'EXT-ORGANICYELLOWL', 'EXT-ORGANICYELLOWV'], XM_FD = ['EXT-8901000100085', 'EXT-FREEZEDRIEDBLA', 'EXT-8901000100108', 'EXT-8901000100054', 'EXT-8901000100078', 'EXT-8901000100047', 'EXT-8901000100139'];
+function xmasOn() { const t = new Date(), s = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); return s >= '2026-12-01' && s <= '2026-12-31'; }
+function xmasKind(sku) { return XM_HONEY.indexOf(sku) >= 0 ? 'honey' : XM_FD.indexOf(sku) >= 0 ? 'fruit' : ''; }
+function xmasRest(skip) { return Math.round(B.lines.reduce((a, l) => { if (l === skip) return a; const g = Math.round(lineQty(l) * num(l.rate) * 100) / 100; return a + g - Math.round(g * Math.min(Math.max(num(l.discPct), 0), 100)) / 100; }, 0) * 100) / 100; }
+function xmasOk(l) { return !!(l && l.xmas && xmasOn() && xmasKind(l.sku) && lineQty(l) === 1 && xmasRest(l) >= 1500 && !(B.comp && B.comp.on)); }
+function xmasDisc() { const l = B.lines.find(xmasOk); return l ? Math.round(num(l.rate) * (xmasKind(l.sku) === 'honey' ? 50 : 100)) / 100 : 0; }
+function xmasToggle(i) {
+  const l = B.lines[i]; if (!l) return;
+  if (l.xmas) { l.xmas = false; const o = B.lines.find(x => x !== l && x.sku === l.sku && !x.xmas); if (o) { o.inQty = String(num(o.inQty) + 1); B.lines.splice(i, 1); } drawBill(); return; }
+  if (B.lines.some(x => x.xmas)) return toast('Only one Christmas offer item per bill', true);
+  const q = num(l.inQty);
+  if (q > 1) { l.inQty = String(q - 1); B.lines.splice(i + 1, 0, Object.assign({}, l, { inQty: '1', xmas: true, discPct: '', agreed: '' })); }
+  else { l.xmas = true; l.discPct = ''; l.agreed = ''; }
+  drawBill();
+}
+const XM_COMBOS = [['Healthy Trio', [['NV-CAS-W320-LSE', 250], ['NV-PST-PRS-LSE', 100], ['NV-WAL-CWK-LSE', 100]]],
+  ['Everyday Essentials', [['NV-ALM-CA-LSE', 250], ['NV-CAS-W320-LSE', 250], ['NV-WAL-CWK-LSE', 100]]],
+  ['Family Essentials', [['NV-ALM-CA-LSE', 500], ['NV-CAS-W320-LSE', 500]]],
+  ['Premium Selection', [['NV-CAS-W2402-LSE', 250], ['NV-WAL-CWK-LSE', 250], ['NV-PST-PRS-LSE', 250]]]];
+function addCombo(k) {
+  const c = XM_COMBOS[k]; if (!c) return;
+  c[1].forEach(([sku, g]) => { const p = S.bySku[sku]; if (!p) return; const ex = B.lines.find(l => l.sku === sku && !l.xmas);
+    if (ex) { ex.inQty = String(Math.round(lineQty(ex) * 1000) + g); ex.inUnit = 'g'; ex.worth = ''; }
+    else B.lines.push({ sku: sku, name: p.name, hsn: p.hsn, unit: 'kg', inQty: String(g), inUnit: 'g', rate: priceAt(p), gst: p.gst || dfltGst(), discPct: '' }); });
+  drawBill(); toast('🎄 ' + c[0] + ' added – weigh each item as shown');
+}
 function addItem(sku, scanning) {
   const p = S.bySku[sku]; if (!p) return;
-  const ex = B.lines.find(l => l.sku === sku), kg = unitOf(p) === 'kg' ? scaleKg() : 0;
+  const ex = B.lines.find(l => l.sku === sku && !l.xmas), kg = unitOf(p) === 'kg' ? scaleKg() : 0;
   if (ex && unitOf(p) !== 'kg') ex.inQty = String(num(ex.inQty) + 1);
   else if (ex && kg) { ex.inUnit = kg >= 1 ? 'kg' : 'g'; ex.inQty = String(kg >= 1 ? Math.round(kg * 1000) / 1000 : Math.round(kg * 1000)); }
   else if (!ex) B.lines.push({ sku: sku, name: p.name, hsn: p.hsn, unit: unitOf(p) === 'kg' ? 'kg' : 'pcs',
@@ -2862,7 +2896,7 @@ function compSet(on) { B.comp = B.comp || { on: false, reason: '' }; B.comp.on =
 function bagP() { return (B.boot && B.boot.bagPrices) || { Small: 28, Medium: 32, Large: 35 }; }
 function dlvBox() {
   const d = B.dlv || (B.dlv = { on: false, porter: '', from: 'Cash', ref: '' }), g = B.bags || (B.bags = { Small: '', Medium: '', Large: '' }), P = bagP();
-  return '<div class="card"><label class="row"><input type="checkbox" id="b_dlv" onchange="dlvSet(this.checked)"' + (d.on ? ' checked' : '') + ' style="width:20px;height:20px"> <span><b>🚚 Free delivery (Porter)</b> <span class="tiny mute">– the bill shows “Delivery – FREE”</span></span></label>' +
+  return '<div class="card"><label class="row"><input type="checkbox" id="b_dlv" onchange="dlvSet(this.checked)"' + (d.on ? ' checked' : '') + ' style="width:20px;height:20px"> <span><b>🚚 Free delivery (Porter)</b> <span class="tiny">orders ₹799+</span> <span class="tiny mute">– the bill shows “Delivery – FREE”</span></span></label>' +
     (d.on ? '<div class="grid2" style="margin-top:6px"><div><label class="f">Porter fare ₹ (exactly as in the Porter app)</label><input class="i num" id="b_dlp" inputmode="decimal" placeholder="from the Porter app" value="' + esc(d.porter) + '" oninput="B.dlv.porter=this.value"></div>' +
       '<div><label class="f">Paid from</label><select class="i" id="b_dlf" onchange="B.dlv.from=this.value"><option value="Cash"' + (d.from !== 'Bank' ? ' selected' : '') + '>Store cash</option><option value="Bank"' + (d.from === 'Bank' ? ' selected' : '') + '>Bank (cash short)</option></select></div>' +
       '<div style="grid-column:span 2"><label class="f">Porter booking ID / note (optional)</label><input class="i" id="b_dlr" maxlength="120" value="' + esc(d.ref) + '" oninput="B.dlv.ref=this.value"></div></div>' +
@@ -3037,7 +3071,7 @@ async function saveBill() {
     approvalId: B.approval && B.approval.id || '', approvalCode: B.approval && B.approval.code || '', upiMsg: (B.pay.mode === 'UPI' || B.pay.mode === 'Split') && B.upiMsg || '',
     coupon: B.coupon ? B.coupon.code : '', refBy: B.ci && B.ci.isNew && B.refBy ? B.refBy : '',
     customer: { name: B.cust.name, phone: B.noDetails ? '' : ph, gstin: B.biz ? B.cust.gstin : '', address: B.biz ? B.cust.address : '' },
-    lines: B.lines.map(l => Object.assign({ sku: l.sku, name: l.name, hsn: l.hsn, unit: l.unit, qty: r3(lineQty(l)), rate: l.rate, gst: l.gst, discPct: num(l.discPct) }, l.parts ? { parts: l.parts.map(p => ({ sku: p.sku, qty: p.qty })) } : {},
+    lines: B.lines.map(l => Object.assign({ sku: l.sku, name: l.name, hsn: l.hsn, unit: l.unit, qty: r3(lineQty(l)), rate: l.rate, gst: l.gst, discPct: l.xmas ? 0 : num(l.discPct) }, l.xmas ? { xmas: true } : {}, l.parts ? { parts: l.parts.map(p => ({ sku: p.sku, qty: p.qty })) } : {},
       !l.sku && canSaveNew() && l.saveNew !== false ? { saveNew: true, mrp: num(l.mrp) || '', pack: l.pack || '', cat: l.cat || '' } : {})),
     pay: { mode: B.pay.mode, cash: num(B.pay.cash), upi: num(B.pay.upi), card: num(B.pay.card), other: 0 },
     delivery: B.dlv && B.dlv.on ? { porter: num(B.dlv.porter) || 0, from: B.dlv.from || 'Cash', ref: B.dlv.ref || '' } : null,
@@ -3050,6 +3084,8 @@ async function saveBill() {
     if (B.stk !== pouchSig()) return toast('Print the pouch stickers first (🏷 in the delivery box) – the items changed after printing or they are not printed yet', true);
     if (!req.pouches || !Object.keys(req.pouches).length) return toast('Enter the number of pouches used (📦 in the delivery box)', true);
   }
+  if (B.lines.some(l => l.xmas && !xmasOk(l))) return toast('Christmas offer: other items must be ₹1,500+ and the offer pack quantity 1 – or remove the offer', true);
+  if (B.dlv && B.dlv.on && c.totals.total < 799 && !isOwner()) return toast('Free delivery is only for orders of ₹799 or more', true);
   if (B.dlv && B.dlv.on && !(num(B.dlv.porter) > 0)) return toast('Free delivery: type the Porter fare exactly as shown in the Porter app', true);
   let r;
   try { r = await run('Saving bill…', () => call('createBill', req)); } catch (e) { if (/Open in the Bill Events/.test(e.message)) refreshLists(true); if (/approv|code/i.test(e.message)) B.approval = null; refreshTotals(); return; }
@@ -5581,7 +5617,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = 'db27077462';
+<script>window.NV_BUILD = '68e36c4ec1';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
