@@ -2824,10 +2824,10 @@ function xmasToggle(i) {
   else { l.xmas = true; l.discPct = ''; l.agreed = ''; }
   drawBill();
 }
-const XM_COMBOS = [['Healthy Trio', [['NV-CAS-W320-LSE', 250], ['NV-PST-PRS-LSE', 100], ['NV-WAL-CWK-LSE', 100]]],
-  ['Everyday Essentials', [['NV-ALM-CA-LSE', 250], ['NV-CAS-W320-LSE', 250], ['NV-WAL-CWK-LSE', 100]]],
+const XM_COMBOS = [['Healthy Trio', [['NV-CAS-W320-LSE', 250], ['NV-PST-PRS-LSE', 100], ['NV-WAL-CWK2-LSE', 100]]],   // v18.79 (owner 16 Dec): Chile walnut kernels in all combos
+  ['Everyday Essentials', [['NV-ALM-CA-LSE', 250], ['NV-CAS-W320-LSE', 250], ['NV-WAL-CWK2-LSE', 100]]],
   ['Family Essentials', [['NV-ALM-CA-LSE', 500], ['NV-CAS-W320-LSE', 500]]],
-  ['Premium Selection', [['NV-CAS-W2402-LSE', 250], ['NV-WAL-CWK-LSE', 250], ['NV-PST-PRS-LSE', 250]]]];
+  ['Premium Selection', [['NV-CAS-W2402-LSE', 250], ['NV-WAL-CWK2-LSE', 250], ['NV-PST-PRS-LSE', 250]]]];
 function addCombo(k) {
   const c = XM_COMBOS[k]; if (!c) return;
   c[1].forEach(([sku, g]) => { const p = S.bySku[sku]; if (!p) return; const ex = B.lines.find(l => l.sku === sku && !l.xmas);
@@ -5618,7 +5618,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = 'c64897eec1';
+<script>window.NV_BUILD = 'ad9e7b6a95';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
