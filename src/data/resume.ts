@@ -145,30 +145,31 @@ export const leadership: Leadership[] = [
 export const projects: Project[] = [
   {
     number: '01',
-    title: 'FinLens',
-    period: '01/2026 – 03/2026',
-    // Interactive dashboard, published as a static page from
-    // public/demos/finlens/index.html.
-    demo: '/demos/finlens/',
-    // Description supplied directly by Akshat.
+    title: 'FinSavoir',
+    period: '09/2026 – 11/2026',
+    demo: 'https://finsavoir.com',
+    // Written from Akshat's own architecture document; no figures added.
     points: [
-      'The Applied Financial Analytics Dashboard is an interactive Python-based platform engineered to execute automated quantitative evaluations and linear predictive modeling across fundamental enterprise data. Built using Python data engineering and visualization tools, the application translates multi-year financial disclosures into dynamic visual indicators and statistical metrics.',
-      'Centered on a preloaded machine learning analytics dataset spanning two decades of historical financial records (2006–2025) for major technology corporations like Apple Inc. and Alphabet Inc., the platform synthesizes data across income statements, balance sheets, and cash flow reports to evaluate key metrics such as revenue streams, net margins, return on assets, return on equity, and EBITDA.',
-      'To deliver forward-looking financial insights, the system incorporates an integrated Python-driven ordinary least squares (OLS) linear regression engine that calculates statistical parameters — including R² scores, t-statistics, p-values, and 3-year confidence interval forecasts — to quantify trend strength and evaluate projected growth trajectories.',
-      'In addition to pre-configured enterprise analytics, the platform features a flexible data ingestion module. Through an interactive upload workspace, users can import custom multi-statement CSV files for automated data parsing, feature extraction, and statistical regression calculation directly within the application runtime.',
+      'FinSavoir is a full-stack financial analytics platform that brings market insights, company data and AI-driven financial summaries together in one place. It runs on a decoupled architecture that separates the user interface from the data processing and logic layer, so each side can be scaled and maintained on its own.',
+      'The frontend is built with Next.js and React, using server-side rendering and static generation for fast page loads and search visibility, with React hooks and the Context API holding user state and recently viewed companies. Dynamic routing builds a full profile for any ticker on request, with separate views for charts, financials, news and summaries alongside the login, register and profile pages.',
+      'The backend is a Python FastAPI service that handles requests asynchronously, which matters when live stock data is being fetched. PostgreSQL stores users, company profiles and financial records through SQLAlchemy, Pydantic schemas validate data before it reaches the database, Alembic manages schema migrations, and Docker keeps the application consistent across development, staging and production.',
+      'Market and news data is gathered with yfinance, feedparser and BeautifulSoup, then processed with pandas and numpy, with caching layers in front of the stock and news lookups to keep the app responsive. OpenAI and Groq models generate the financial summaries and power the chat endpoints, and authentication is handled with hashed passwords and JWT tokens.',
     ],
-    // Drawn only from the technologies named in the description above.
+    // Drawn only from the technologies named in the architecture document.
     skills: [
+      'Next.js',
+      'React',
       'Python',
-      'OLS Linear Regression',
-      'Financial Statement Analysis',
-      'Statistical Inference (R², t-stats, p-values)',
-      'Confidence Interval Forecasting',
-      'Feature Extraction',
-      'CSV Data Ingestion & Parsing',
-      'Data Visualisation',
+      'FastAPI',
+      'PostgreSQL',
+      'SQLAlchemy',
+      'Docker',
+      'pandas & numpy',
+      'yfinance',
+      'OpenAI / Groq',
+      'JWT Authentication',
     ],
-    visual: 'finance',
+    visual: 'architecture',
   },
   {
     number: '02',

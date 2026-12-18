@@ -14,6 +14,7 @@ import { FakeNewsVisual } from '@/components/shared/fake-news-visual';
 import { FinanceVisual } from '@/components/shared/finance-visual';
 import { FlowVisual } from '@/components/shared/flow-visual';
 import { AdversarialVisual } from '@/components/shared/adversarial-visual';
+import { ArchitectureVisual } from '@/components/shared/architecture-visual';
 
 /** Grace period before an un-hovered preview releases. */
 const CLOSE_DELAY = 220;
@@ -288,6 +289,7 @@ function Visual({ project }: { project: Project }) {
   if (project.visual === 'finance') return <FinanceVisual active />;
   if (project.visual === 'flow') return <FlowVisual active />;
   if (project.visual === 'adversarial') return <AdversarialVisual active />;
+  if (project.visual === 'architecture') return <ArchitectureVisual active />;
   return (
     <>
       <span className="absolute inset-0 opacity-60">
@@ -355,15 +357,17 @@ function StackedCard({ project }: { project: Project }) {
  * with it would lose the visitor's place in the page.
  */
 function DemoLink({ href, title }: { href: string; title: string }) {
+  const external = /^https?:\/\//.test(href);
+
   return (
     <Button asChild variant="outline" size="sm" className="group/demo">
       <a
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`${title} live demo (opens in a new tab)`}
+        aria-label={`${title} ${external ? 'live site' : 'live demo'} (opens in a new tab)`}
       >
-        Live Demo
+        {external ? 'Live Site' : 'Live Demo'}
         <ArrowUpRight
           aria-hidden
           className="transition-transform duration-500 ease-editorial group-hover/demo:-translate-y-0.5 group-hover/demo:translate-x-0.5"
