@@ -15,12 +15,22 @@ export interface NavItem {
   index: string;
 }
 
+/** A named build inside a role, with its own stack and bullets. */
+export interface ExperienceBuild {
+  name: string;
+  /** Technologies as listed on the résumé line. */
+  stack: string;
+  points: string[];
+}
+
 export interface Experience {
   company: string;
   role: string;
   period: string;
   /** Verbatim bullets from the résumé. Never paraphrase or extend these. */
   points: string[];
+  /** Named builds, when the role's résumé entry is split into them. */
+  builds?: ExperienceBuild[];
   /** Completion certificate image in /public. When set, a button opens it. */
   certificate?: string;
   /** Letter of recommendation image in /public. When set, an LOR button opens it. */

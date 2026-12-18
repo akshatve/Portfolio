@@ -73,6 +73,31 @@ export const disciplines = [
 
 export const experiences: Experience[] = [
   {
+    company: 'Nutzy Foods Private Limited (Nutvique)',
+    role: 'Data Software Developer Intern',
+    period: '10/2026 – 12/2026',
+    points: [],
+    // Verbatim bullets from the résumé, grouped as the résumé groups them.
+    builds: [
+      {
+        name: 'Retail Billing & Inventory App',
+        stack: 'Apps Script, JavaScript, Sheets, PWA',
+        points: [
+          'Deployed a GST billing PWA used daily across 3 stores and a warehouse (85+ SKUs), with barcode and UPI QR.',
+          'Built a 100+ endpoint backend with 24 role permissions; automated stock transfers and daily reconciliation.',
+        ],
+      },
+      {
+        name: 'Staff Rota & Attendance App',
+        stack: 'Apps Script, JavaScript, Geolocation API, PWA',
+        points: [
+          'Built an attendance PWA for 3 stores with GPS-geofenced clock-ins, selfie checks, and device binding.',
+          'Automated rota planning, coverage checks, payroll hours, late-grace rules, and travel claims.',
+        ],
+      },
+    ],
+  },
+  {
     company: 'Biocipher Technologies Private Limited',
     role: 'Data Scientist Intern',
     // Dates as stated on the completion certificate (June 25 – August 31, 2026).

@@ -142,6 +142,7 @@ export function Experience() {
                 </motion.div>
 
                 {/* Bullets reveal one at a time */}
+                {exp.points.length > 0 && (
                 <motion.ul
                   variants={{
                     hidden: {},
@@ -164,6 +165,48 @@ export function Experience() {
                     </motion.li>
                   ))}
                 </motion.ul>
+                )}
+
+                {/* Named builds, each with its own stack line and bullets */}
+                {exp.builds && (
+                  <div className="mt-8 flex max-w-3xl flex-col gap-8">
+                    {exp.builds.map((build) => (
+                      <motion.div
+                        key={build.name}
+                        variants={{
+                          hidden: { opacity: 0, y: 16 },
+                          visible: { opacity: 1, y: 0 },
+                        }}
+                        transition={{ duration: 0.85, ease: EASE_EDITORIAL }}
+                        className="border-t border-beige-200/10 pt-5"
+                      >
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                          <h4 className="font-serif text-[19px] leading-tight tracking-[-0.01em] text-beige-100 sm:text-[21px]">
+                            {build.name}
+                          </h4>
+                          <p className="font-mono text-[10px] uppercase tracking-wide2 text-gold">
+                            {build.stack}
+                          </p>
+                        </div>
+
+                        <ul className="mt-4 flex flex-col gap-3.5">
+                          {build.points.map((point) => (
+                            <li
+                              key={point}
+                              className="flex gap-4 text-[14px] leading-[1.8] text-beige-300 text-pretty sm:text-[15px]"
+                            >
+                              <span
+                                aria-hidden
+                                className="mt-2.5 h-px w-3 shrink-0 bg-beige-200/30"
+                              />
+                              <span>{point}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </motion.div>
+                    ))}
+                  </div>
+                )}
               </motion.article>
             ))}
           </div>
