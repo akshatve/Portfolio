@@ -74,8 +74,7 @@ export const disciplines = [
 export const experiences: Experience[] = [
   {
     company: 'Biocipher Technologies Private Limited',
-    // Title as stated on the Biocipher completion certificate.
-    role: 'Data Engineering and Research Intern',
+    role: 'Data Scientist Intern',
     // Dates as stated on the completion certificate (June 25 – August 31, 2026).
     period: '06/2026 – 08/2026',
     points: [
