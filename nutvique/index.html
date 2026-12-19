@@ -2023,7 +2023,7 @@ async function checkApprovals() {
   if (!bar) { bar = document.createElement('div'); bar.id = 'apbar'; document.body.appendChild(bar); }
   const a = r.pending[0], x = acc[0], c = cash[0];
   bar.onclick = () => (!a && !x && c) ? cashPickupsSheet('waiting') : approvalsSheet();
-  bar.innerHTML = (a ? '<b>Discount approval needed</b> ' + esc(a.by) + ' · ' + a.pct + '% (₹' + money(a.disc) + ' off ₹' + money(a.gross) + ')' : x ? '<b>Store access today</b> ' + esc(x.by) + ' → ' + esc(LOC_SHORT[x.loc] || x.loc)
+  bar.innerHTML = (a ? (/^PL/.test(a.id) ? '<b>🕒 Pay later approval</b> ' + esc(a.by) + ' · ₹' + money(a.gross) : '<b>Discount approval needed</b> ' + esc(a.by) + ' · ' + a.pct + '% (₹' + money(a.disc) + ' off ₹' + money(a.gross) + ')') : x ? '<b>Store access today</b> ' + esc(x.by) + ' → ' + esc(LOC_SHORT[x.loc] || x.loc)
     : '<b>💰 Confirm cash</b> ₹' + money(c.amount).replace(/\.00$/, '') + ' taken by ' + esc(c.by) + ' · ' + esc(LOC_SHORT[c.loc] || c.loc)) + (n > 1 ? ' + ' + (n - 1) + ' more' : '') + ' <u>Review</u>';
   const fresh = r.pending.length + acc.length > 0, newCash = cash.some(k => !(S.kpSeen || {})[k.id]);
   S.kpSeen = S.kpSeen || {}; cash.forEach(k => S.kpSeen[k.id] = 1);
@@ -2034,7 +2034,7 @@ async function approvalsSheet(showRecent) {
   apOpen = true;
   const m = modal('Approval requests', '<div id="ap_b"><div class="empty"><span class="spin dk"></span></div></div>', { onClose: () => { apOpen = false; } });
   const draw = r => {
-    const card = a => '<div class="card" style="padding:12px"><div class="row"><b class="grow">' + esc(a.by) + '</b><span class="pill p-warn">' + a.pct + '%</span></div>' +
+    const card = a => /^PL/.test(a.id) ? plCard(a) : '<div class="card" style="padding:12px"><div class="row"><b class="grow">' + esc(a.by) + '</b><span class="pill p-warn">' + a.pct + '%</span></div>' +
       '<div class="small" style="margin-top:4px">' + esc((LOC_SHORT[a.loc] || a.loc) + (a.event ? ' · ' + a.event : '')) + ' · ₹' + money(a.disc) + ' off ₹' + money(a.gross) + ' · ' + new Date(a.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) + '</div>' +
       (a.items ? '<div class="tiny mute" style="margin-top:4px">' + esc(a.items) + '</div>' : '') +
       (a.status === 'Pending' ? '<div class="row" style="margin-top:10px"><button class="btn ghost" data-no="' + esc(a.id) + '" style="color:var(--bad)">Reject</button><div class="grow"></div><button class="btn gold" data-yes="' + esc(a.id) + '">Approve ' + a.pct + '%</button></div>'
@@ -2299,6 +2299,7 @@ async function viewMore() {
   if (S.user && can('corporate')) h += '<div class="card"><h3>🏢 Corporate orders (Tally)</h3><div class="small mute">Upload the Tally invoice PDF – the sale goes into the Sales report and the items (and hamper contents) come out of stock.</div><button class="btn sm" id="col" style="margin-top:10px">Open</button></div>';
   if (can('sales') || isOwnerUi()) h += '<div class="card"><h3>🏦 Bank tally – UPI &amp; card</h3><div class="small mute">Next day: UPI and card sold against what ICICI and Paytm paid into the bank (read from the ICICI emails).</div><button class="btn sm" id="btl" style="margin-top:10px">Open</button></div>';
   if (can('sales') || isOwnerUi()) h += '<div class="card"><h3>💰 Cash pickups</h3><div class="small mute">Every time cash is taken from a store drawer – who took it, how much, and whether the owner has confirmed receiving it.</div><button class="btn sm" id="kpl" style="margin-top:10px">Open</button></div>';
+  if (can('bill')) h += '<div class="card"><h3>💰 Pay-later dues</h3><div class="small mute">Bills the customer will pay later – how much is due, since how many days, and a WhatsApp reminder. Unpaid after 3 days shows in red.</div><button class="btn sm" id="dues" style="margin-top:10px">Open</button></div>';
   h += '<div class="card"><h3>✅ Store checklists</h3><div class="small mute">Morning and night tasks of every store – who did what and when, the night-to-morning handover, comments, and the manager’s check.</div><button class="btn sm" id="hol" style="margin-top:10px">Open</button></div>';
   h += '<div class="card"><h3>🏦 Cash deposited in the bank</h3><div class="small mute">Store cash deposited in the bank – who deposited it, how much, which bank, and the photo of the deposit slip.</div><button class="btn sm" id="bkl" style="margin-top:10px">Open</button></div>';
   if (can('accounts')) h += '<div class="card"><h3>📒 Accounts – store payouts</h3><div class="small mute">Next day, with each store’s day close: check the bill memo scan, make the accounting voucher with the same CV no., and see which ones the staff have signed.</div><button class="btn sm" id="pal" style="margin-top:10px">Open</button></div>';
@@ -2323,6 +2324,7 @@ async function viewMore() {
     $('#spgo', m).onclick = async () => { m.close(); const r = await run('Applying prices…', () => call('applyStorePrices', { location: l })); await refresh(true); toast(r.applied + ' prices now apply at every store'); viewMore(); };
   });
   if ($('#apv')) $('#apv').onclick = () => approvalsSheet(true);
+  if ($('#dues')) $('#dues').onclick = () => duesSheet();
   if ($('#upil')) $('#upil').onclick = () => upiSheet();
   if ($('#btl')) $('#btl').onclick = () => bankTallySheet();
   if ($('#hrl')) $('#hrl').onclick = () => hamperRecipesSheet();
@@ -2589,7 +2591,7 @@ function drawBill() {
         : '<div class="warnbox" style="margin:0">No event is open. ' + (can('events') ? 'Add the event with the button below – it shows for every employee at once.' : 'Ask the owner to add the event.') + '</div>') +
       (can('events') ? '<button class="btn sm" id="b_addev" style="margin-top:8px">+ Add event</button>' : '') + '</div>' : '') +
     '<div class="bwrap"><div>' +
-    heldBar() +
+    duesBar() + heldBar() +
     (xmasOn() ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="tiny mute">🎄 Combos:</span>' + XM_COMBOS.map((c, k) => '<button class="btn sm ghost" onclick="addCombo(' + k + ')">' + c[0] + '</button>').join('') + '</div>' : '') +
     '<div class="bsrch"><input id="bq" type="search" placeholder="Type item name, SKU or scan barcode…" autocomplete="off" value="' + esc(B.search) + '"><div id="bres"></div></div>' +
     '<div id="blines">' + (B.lines.length ? B.lines.map((l, i) => lineCard(l, i, c.lines[i])).join('') : '<div class="empty small">No items yet. Search above' + (IN_APP ? ', tap 📷 to scan barcodes' : '') + (can('otherItem') ? ', or <a href="#" id="b_oth0">add an item that is not in the list</a>.' : '.') + '</div>') + '</div>' +
@@ -2606,7 +2608,8 @@ function drawBill() {
       '<div><label class="f">Business name & address</label><textarea class="i" id="b_ad" rows="2">' + esc(B.cust.address) + '</textarea></div></div>' +
       (interState() ? '<div class="warnbox" style="margin-top:8px">Other state GSTIN → IGST will be charged.</div>' : '') : '') +
     '</div>' +
-    '<div class="card"><h3>Payment</h3><div class="seg" id="b_pm">' + ['Cash', 'UPI', 'Card', 'Split'].map(m => '<button data-m="' + m + '" class="' + (B.pay.mode === m ? 'on' : '') + '">' + m + '</button>').join('') + '</div>' +
+    '<div class="card"><h3>Payment</h3><div class="seg" id="b_pm">' + ['Cash', 'UPI', 'Card', 'Split', 'Later'].map(m => '<button data-m="' + m + '" class="' + (B.pay.mode === m ? 'on' : '') + '">' + (m === 'Later' ? 'Pay later' : m) + '</button>').join('') + '</div>' +
+    (B.pay.mode === 'Later' ? '<div class="warnbox" style="margin-top:8px">🕒 <b>Pay later</b> – the customer pays afterwards. Needs the customer\'s name and mobile, and ' + (isOwner() ? 'no approval for you.' : (S.user || {}).role === 'Manager' ? 'the owner\'s approval above ₹' + plLim() + '.' : 'approval by a manager (up to ₹' + plLim() + ') or the owner.') + ' When the money comes: open the bill → 💰 Receive payment.</div>' : '') +
     (B.pay.mode === 'Split' ? '<div class="grid3" style="margin-top:8px">' + [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']].map(k => '<div><label class="f">' + k[1] + ' ₹</label><input class="i num" data-sp="' + k[0] + '" inputmode="decimal" value="' + esc(B.pay[k[0]]) + '"></div>').join('') + '</div>' +
       '<div class="tiny mute" id="b_spl" style="margin-top:4px"></div>' : '') +
     (B.pay.mode === 'UPI' || B.pay.mode === 'Split' ? '<button class="btn gold block" id="b_qr" style="margin-top:8px"' + (B.lines.length ? '' : ' disabled') + '>Show UPI QR' + (B.pay.mode === 'Split' ? ' for the UPI part' : '') + '</button>' : '') +
@@ -2882,7 +2885,7 @@ function heldBar() {
 }
 function resetBill() {
   B.lines = []; B.cust = { name: '', phone: '', gstin: '', address: '' }; B.noDetails = false; B.biz = false; B.billDisc = 0;
-  B.pay = { mode: 'Cash', cash: '', upi: '', card: '', other: '', got: '' }; B.short = null; B.upiMsg = ''; B.billPct = ''; B.cid = newCid(); B.search = ''; B.approval = null; B.coupon = null; B.refBy = ''; B.ci = null; B.comp = null; B.dlv = null; B.pouch = null; B.stk = null; B.stkBB = ''; B.bags = null;
+  B.pay = { mode: 'Cash', cash: '', upi: '', card: '', other: '', got: '' }; B.short = null; B.later = null; B.upiMsg = ''; B.billPct = ''; B.cid = newCid(); B.search = ''; B.approval = null; B.coupon = null; B.refBy = ''; B.ci = null; B.comp = null; B.dlv = null; B.pouch = null; B.stk = null; B.stkBB = ''; B.bags = null;
 }
 
 const SHORT_REASONS = ['Customer bargained / paid less', 'Change not available (rounded down)', 'Customer short of money – will pay later', 'Staff mistake', 'Other'];
@@ -3034,6 +3037,7 @@ function profitScreen() {
   draw();
 }
 function shortBox() {
+  if (B.pay.mode === 'Later') return '';   // v18.80
   const sh = B.short || (B.short = { on: false, received: '', reason: '', note: '' });
   if (B.pay.mode === 'Split') return '<div class="tiny mute" style="margin-top:8px">Customer paid less on a split payment? Save the bill, then open it and tap “Record short payment”.</div>';
   return '<label class="row" style="margin-top:10px"><input type="checkbox" id="b_shon"' + (sh.on ? ' checked' : '') + ' style="width:20px;height:20px"> <span>Customer paid less than the bill</span></label>' +
@@ -3068,7 +3072,7 @@ async function saveBill() {
     if (B.short.reason === 'Other' && !String(B.short.note || '').trim()) return toast('Short payment: type a note for "Other"', true);
     short = { received: rec, mode: B.pay.mode, reason: B.short.reason, note: B.short.note || '' };
   }
-  const req = { clientId: B.cid, comp: comp ? { reason: B.comp.reason.trim() } : null, loc: B.loc, short: short, event: B.event, noDetails: B.noDetails, billDisc: B.billDisc,
+  const req = { clientId: B.cid, comp: comp ? { reason: B.comp.reason.trim() } : null, loc: B.loc, short: B.pay.mode === 'Later' ? null : short, laterId: B.pay.mode === 'Later' && B.later ? B.later.id : '', event: B.event, noDetails: B.noDetails, billDisc: B.billDisc,
     approvalId: B.approval && B.approval.id || '', approvalCode: B.approval && B.approval.code || '', upiMsg: (B.pay.mode === 'UPI' || B.pay.mode === 'Split') && B.upiMsg || '',
     coupon: B.coupon ? B.coupon.code : '', refBy: B.ci && B.ci.isNew && B.refBy ? B.refBy : '',
     customer: { name: B.cust.name, phone: B.noDetails ? '' : ph, gstin: B.biz ? B.cust.gstin : '', address: B.biz ? B.cust.address : '' },
@@ -3084,6 +3088,12 @@ async function saveBill() {
     if (nd.length) return toast('No label details yet for ' + nd.map(it => it.name).join(', ') + ' – ask the owner. It cannot be sent in a delivery order.', true);
     if (B.stk !== pouchSig()) return toast('Print the pouch stickers first (🏷 in the delivery box) – the items changed after printing or they are not printed yet', true);
     if (!req.pouches || !Object.keys(req.pouches).length) return toast('Enter the number of pouches used (📦 in the delivery box)', true);
+  }
+  if (B.pay.mode === 'Later') {   // v18.80 pay later: name + mobile, manager (≤ limit) / owner approval
+    if (!String(B.cust.name || '').trim() || B.noDetails || !/^[6-9]\d{9}$/.test(ph)) return toast('Pay later: type the customer\'s name and 10-digit mobile', true);
+    if (B.comp && B.comp.on) return toast('A complimentary bill cannot be pay later', true);
+    const plNeed = !isOwner() && !((S.user || {}).role === 'Manager' && c.totals.total <= plLim() + 0.004);
+    if (plNeed && !(B.later && B.later.id && c.totals.total <= B.later.total + 1)) return askLater(c.totals.total);
   }
   if (B.lines.some(l => l.xmas && !xmasOk(l))) return toast('Christmas offer: other items must be ₹1,500+ and the offer pack quantity 1 – or remove the offer', true);
   if (B.dlv && B.dlv.on && c.totals.total < 799 && !isOwner()) return toast('Free delivery is only for orders of ₹799 or more', true);
@@ -3248,6 +3258,7 @@ function billDone(b, fresh) {
     (b.customer.refCode ? '<div class="tiny" style="margin-top:4px">Customer\'s referral code: <b>' + esc(b.customer.refCode) + '</b></div>' : '') +
     (b.coupon ? '<div class="tiny">Coupon ' + esc(b.coupon.code) + ' used (' + b.coupon.pct + '%)</div>' : '') +
     (fresh && b.ref && b.ref.referredBy ? '<div class="tiny">Referred by ' + esc(b.ref.referredBy.label) + '</div>' : '') +
+    (b.later ? laterBox(b) : '') +
     (b.short ? '<div class="warnbox" style="margin-top:8px;text-align:left">Short payment: received <b>₹' + money(b.short.received) + '</b> (' + esc(b.short.mode) + '), short <b>₹' + money(b.short.short) + '</b><br>Reason: ' + esc(b.short.reason) + (b.short.note ? ' – ' + esc(b.short.note) : '') + '<div class="tiny mute">Recorded by ' + esc(b.short.by) + '</div></div>' : '') +
     luckyBox(b) +
     (fresh && b.ref && b.ref.issued ? '<div class="okbox" style="margin-top:8px">🎁 ' + esc(b.ref.issued.name || 'The referrer') + ' earned coupon <b>' + esc(b.ref.issued.code) + '</b> (' + b.ref.issued.pct + '% off, valid till ' + esc(b.ref.issued.till.split('-').reverse().join('-')) + ')' +
@@ -3264,7 +3275,8 @@ function billDone(b, fresh) {
     (live && can('payEdit') && !fresh ? '<button class="btn ghost block" id="bd_pay">Change payment method</button>' : '') +
     (live && !fresh && b.loc !== 'Event' && S.user && (S.user.role === 'Owner' || S.user.role === 'Manager') ? '<button class="btn ghost block" id="bd_mv">Billed at the wrong store? Move it</button>' : '') +
     (b.moves && b.moves.length ? '<div class="tiny mute" style="margin-top:6px">Moved from ' + esc(LOC_SHORT[b.moves[b.moves.length - 1].from] || b.moves[b.moves.length - 1].from) + ' by ' + esc(b.moves[b.moves.length - 1].by) + ' – ' + esc(b.moves[b.moves.length - 1].reason) + '</div>' : '') +
-    (live && can('bill') ? (b.short ? '<div class="row"><button class="btn ghost grow" id="bd_shok">Balance received</button><button class="btn ghost grow" id="bd_shed">Change short</button></div>' : '<button class="btn ghost block" id="bd_sh">Customer paid less – record short payment</button>') : '') +
+    (live && can('bill') && b.later && b.later.due > 0.004 ? '<button class="btn gold block" id="bd_rcv">💰 Receive payment (due ₹' + money(b.later.due) + ')</button>' + (b.customer.phone ? '<a class="btn wa block" target="_blank" rel="noopener" href="' + esc(laterWa(b)) + '">📲 Payment reminder on WhatsApp</a>' : '') : '') +
+    (live && can('bill') && !b.later ? (b.short ? '<div class="row"><button class="btn ghost grow" id="bd_shok">Balance received</button><button class="btn ghost grow" id="bd_shed">Change short</button></div>' : '<button class="btn ghost block" id="bd_sh">Customer paid less – record short payment</button>') : '') +
     (live && can('bill') && (b.lines || []).some(l => l.unit === 'kg') && (b.delivery && b.delivery.free || b.pouches) ? '<button class="btn ghost block" id="bd_pk">🏷 Print pouch stickers again</button>' : '') +
     (live && can('bill') ? ((b.costs || []).some(c => c.needShot && !c.shot) ? '<button class="btn gold block" id="bd_dl">📷 Upload Porter screenshot <span class="tiny">(needed for the day close)</span></button>' : '<button class="btn ghost block" id="bd_dl">🚚 Porter charge / 🛍️ bags' + (b.delivery && b.delivery.free && !b.delivery.porter && !(b.costs || []).some(c => c.type === 'Porter') ? ' <span class="neg">(fare missing)</span>' : '') + '</button>') : '') +
     (!fresh && can('cancelBill') && live ? '<button class="btn ghost block" id="bd_cx" style="color:var(--bad)">Cancel this bill…</button>' : '') +
@@ -3281,6 +3293,8 @@ function billDone(b, fresh) {
   if ($('#bd_cx', m)) $('#bd_cx', m).onclick = () => { m.close(); cancelSheet(b); };
   if ($('#bd_sh', m)) $('#bd_sh', m).onclick = () => { m.close(); shortSheet(b); };
   if ($('#bd_pay', m)) $('#bd_pay', m).onclick = () => { m.close(); paySheet(b); };
+  if ($('#bd_rcv', m)) $('#bd_rcv', m).onclick = () => { m.close(); receiveSheet(b); };
+  $$('[data-rcx]', m).forEach(a => a.onclick = e => { e.preventDefault(); m.close(); rcRemoveSheet(b, a.dataset.rcx); });
   if ($('#bd_dl', m)) $('#bd_dl', m).onclick = () => { m.close(); dlvCostSheet(b); };
   if ($('#bd_pk', m)) $('#bd_pk', m).onclick = () => pouchReprint(b);
   if ($('#bd_mv', m)) $('#bd_mv', m).onclick = () => { m.close(); moveSheet(b); };
@@ -3620,6 +3634,97 @@ function drawToday() {
 }
 
 /* ───── discount above 10%: ask the owner (in the app) or use a one-time code ───── */
+/* ───── pay later (v18.80): approval, receive payment, dues list, reminder ───── */
+function plLim() { return Number(((B.boot && B.boot.setup) || {})['Pay later: manager limit ₹']) || 3000; }
+function askLater(total) {
+  let timer = null, closed = false;
+  const items = B.lines.map(l => (l.name || 'Item') + ' ' + (l.unit === 'kg' ? (l.inUnit === 'g' ? l.inQty + ' g' : l.inQty + ' kg') : l.inQty + ' pcs')).join(', ').slice(0, 300);
+  const ownerOnly = total > plLim() + 0.004;
+  const m = modal('Pay later – approval needed', '<div class="bigp"><div><span>Pay later</span><b>₹' + money(total) + '</b><span>' + esc(B.cust.name) + ' · ' + esc(B.cust.phone) + '</span></div></div>' +
+    '<div id="pl_st"><button class="btn gold block" id="pl_ask">Ask for approval now</button><div class="tiny mute" style="margin-top:6px">' + (ownerOnly ? 'Above ₹' + plLim() + ' only the owner can approve.' : 'Goes to the managers and the owner.') + ' They get a banner in the app and an email. This screen saves the bill by itself once approved.</div></div>',
+    { onClose: () => { closed = true; clearTimeout(timer); } });
+  $('#pl_ask', m).onclick = async () => {
+    let rerr = '';
+    const r = await run('Sending the request…', () => call('requestApproval', { later: true, loc: B.loc, event: B.event, total: total, items: items, name: B.cust.name, phone: B.cust.phone })).catch(e => { rerr = e.message; return null; });
+    if (!r) { $('#pl_st', m).insertAdjacentHTML('beforeend', '<div class="warnbox bad" style="margin-top:8px">Not sent: ' + esc(rerr) + '</div>'); return; }
+    $('#pl_st', m).innerHTML = '<div class="empty small"><span class="spin dk"></span><div>Waiting for approval… (request ' + esc(r.id) + ')</div><div class="tiny mute">Keep this screen open – the bill saves by itself once approved.</div></div>';
+    const poll = async () => {
+      if (closed) return;
+      let x; try { x = await call('approvalStatus', { id: r.id }); } catch (e) { }
+      if (closed) return;
+      if (x && x.status === 'Approved') { B.later = { id: r.id, total: total }; m.close(); toast('Pay later approved by ' + x.by + ' ✓'); saveBill(); return; }
+      if (x && x.status === 'Rejected') { $('#pl_st', m).innerHTML = '<div class="warnbox bad">' + esc(x.by || 'They') + ' rejected pay later. Take the payment now (Cash / UPI / Card).</div>'; return; }
+      timer = setTimeout(poll, 4000);
+    };
+    timer = setTimeout(poll, 3000);
+  };
+}
+function plCard(a) {
+  return '<div class="card" style="padding:12px;border-left:4px solid var(--gold)"><div class="row"><b class="grow">' + esc(a.by) + '</b><span class="pill p-warn">🕒 pay later</span></div>' +
+    '<div class="small" style="margin-top:4px">' + esc((LOC_SHORT[a.loc] || a.loc) + (a.event ? ' · ' + a.event : '')) + ' · <b>₹' + money(a.gross) + '</b> on credit · ' + new Date(a.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) + '</div>' +
+    (a.items ? '<div class="tiny mute" style="margin-top:4px">' + esc(a.items) + '</div>' : '') +
+    (a.status === 'Pending' ? '<div class="row" style="margin-top:10px"><button class="btn ghost" data-no="' + esc(a.id) + '" style="color:var(--bad)">Reject</button><div class="grow"></div><button class="btn gold" data-yes="' + esc(a.id) + '">Approve pay later</button></div>'
+      : '<div class="tiny" style="margin-top:6px">' + esc(a.status + ' by ' + a.decidedBy + (a.bill ? ' · used on ' + a.bill : '')) + '</div>') + '</div>';
+}
+function laterBox(b) {
+  const L = b.later, mgr = isOwner() || (S.user || {}).role === 'Manager';
+  return '<div class="' + (L.due > 0.004 ? 'warnbox' : 'okbox') + '" style="margin-top:8px;text-align:left">🕒 <b>Pay later</b> – ' + (L.due > 0.004 ? 'due <b>₹' + money(L.due) + '</b>' + (L.paid ? ' (received ₹' + money(L.paid) + ' of ₹' + money(L.total) + ')' : '') : '<b>fully paid ✓</b>') +
+    (L.receipts || []).map(x => '<div class="tiny' + (x.status === 'Active' ? '' : ' mute') + '" style="margin-top:3px">' + (x.status === 'Active' ? '✓ ' : '✗ ') + x.date.split('-').reverse().join('-') + ' · ' + esc(x.mode) + ' ₹' + money(x.amount) + ' · ' + esc(LOC_SHORT[x.loc] || x.loc) + ' · ' + esc(x.by) + (x.ref ? ' · ref ' + esc(x.ref) : '') +
+      (x.status === 'Active' ? (mgr ? ' · <a href="#" data-rcx="' + esc(x.no) + '">remove</a>' : '') : ' (removed by ' + esc(x.removedBy) + ': ' + esc(x.removeReason) + ')') + '</div>').join('') + '</div>';
+}
+function laterWa(b) {
+  const st = (B.boot && B.boot.setup) || {}, upi = st['UPI ID'] || 'MSNUTZYFOODSPRIVATELIMITED.eazypay@icici', due = b.later ? b.later.due : b.totals.total;
+  const t = 'Dear ' + (b.customer.name || 'Customer') + ',\nThank you for ordering from Nutvique. ₹' + money(due) + ' is pending for bill ' + b.no + ' dated ' + String(b.date || '').split('-').reverse().join('-') + '.\n' +
+    'Please pay by UPI to ' + upi + ' (note: ' + b.no + ').\n– Team Nutvique';
+  return 'https://wa.me/91' + String(b.customer.phone || '').replace(/\D/g, '').slice(-10) + '?text=' + encodeURIComponent(t);
+}
+function receiveSheet(b) {
+  const L = b.later || { due: 0, total: 0 }, locs = ((B.boot && B.boot.locs) || []).map(l => l.name).filter(l => l !== 'Event');
+  const dflt = locs.indexOf(b.loc) >= 0 ? b.loc : locs.indexOf(B.loc) >= 0 ? B.loc : locs[0];
+  let mode = 'UPI';
+  const m = modal('💰 Receive payment – ' + b.no, '<div class="small">' + esc(b.customer.name || '') + ' · due <b>₹' + money(L.due) + '</b> of ₹' + money(L.total) + '</div>' +
+    '<div class="seg" id="rc_m" style="margin-top:10px">' + ['UPI', 'Cash', 'Card'].map(x => '<button data-m="' + x + '" class="' + (x === mode ? 'on' : '') + '">' + x + '</button>').join('') + '</div>' +
+    '<div class="grid2" style="margin-top:8px"><div><label class="f">Amount received ₹</label><input class="i num" id="rc_a" inputmode="decimal" value="' + L.due + '"></div>' +
+    '<div><label class="f">Store (its day close gets it)</label><select class="i" id="rc_l">' + locs.map(l => '<option value="' + esc(l) + '"' + (l === dflt ? ' selected' : '') + '>' + esc(LOC_SHORT[l] || l) + '</option>').join('') + '</select></div>' +
+    '<div><label class="f" id="rc_rl">UPI transaction ID / card last 4 digits</label><input class="i" id="rc_r" maxlength="80"></div>' +
+    (isOwner() ? '<div><label class="f">Date received</label><input class="i" type="date" id="rc_d" value="' + today() + '" max="' + today() + '"></div>' : '<div></div>') +
+    '<div style="grid-column:span 2"><label class="f">Note (optional)</label><input class="i" id="rc_n" maxlength="200"></div></div>' +
+    '<div class="tiny mute" style="margin-top:6px">It counts in this store\'s day close for the day it is received. If that day close is already saved, save it again.</div>' +
+    '<button class="btn gold block" id="rc_s" style="margin-top:10px">Save payment</button>');
+  $$('#rc_m button', m).forEach(x => x.onclick = () => { mode = x.dataset.m; $$('#rc_m button', m).forEach(y => y.classList.toggle('on', y === x)); $('#rc_rl', m).textContent = mode === 'Cash' ? 'Reference (optional)' : 'UPI transaction ID / card last 4 digits'; });
+  $('#rc_s', m).onclick = async () => {
+    const r = await run('Saving…', () => call('receiveLater', { no: b.no, mode: mode, amount: $('#rc_a', m).value, loc: $('#rc_l', m).value, ref: $('#rc_r', m).value, note: $('#rc_n', m).value, date: $('#rc_d', m) ? $('#rc_d', m).value : '' })).catch(() => null);
+    if (!r) return; m.close(); toast('Payment saved ✓'); S.duesAt = 0; B.today = null; loadToday(); billDone(r.bill, false);
+  };
+}
+function rcRemoveSheet(b, rc) {
+  const m = modal('Remove payment ' + rc, '<div class="small">Only if it was recorded by mistake. The bill becomes due again by this amount.</div><label class="f" style="margin-top:8px">Reason</label><input class="i" id="rx_r" maxlength="200"><button class="btn block" id="rx_s" style="margin-top:10px;color:var(--bad)">Remove payment</button>');
+  $('#rx_s', m).onclick = async () => { const r = await run('Removing…', () => call('removeLaterReceipt', { rc: rc, reason: $('#rx_r', m).value })).catch(() => null); if (!r) return; m.close(); toast('Payment removed'); S.duesAt = 0; billDone(r.bill, false); };
+}
+function duesBarIn() {
+  const r = S.dues; if (!r || !r.overdue) return '';
+  const amt = r.open.filter(x => x.over).reduce((s, x) => s + x.due, 0);
+  return '<div class="warnbox" style="margin-bottom:8px;cursor:pointer" onclick="duesSheet()">💰 <b>' + r.overdue + ' pay-later bill' + (r.overdue === 1 ? '' : 's') + '</b> unpaid for more than ' + r.overDays + ' days – ₹' + money(amt) + ' · <u>Open</u></div>';
+}
+function duesBar() {
+  const role = (S.user || {}).role; if (role !== 'Owner' && role !== 'Manager') return '';
+  if (!S.duesAt || Date.now() - S.duesAt > 30 * 60e3) { S.duesAt = Date.now(); call('duesList').then(r => { S.dues = r; const el = $('#b_dues'); if (el) el.innerHTML = duesBarIn(); }).catch(() => { }); }
+  return '<div id="b_dues">' + duesBarIn() + '</div>';
+}
+async function duesSheet() {
+  const m = modal('💰 Pay-later dues', '<div id="du_b"><div class="empty"><span class="spin dk"></span></div></div>', { wide: true });
+  let r; try { r = await call('duesList'); } catch (e) { $('#du_b', m).innerHTML = '<div class="warnbox bad">' + esc(e.message) + '</div>'; return; }
+  S.dues = r; S.duesAt = Date.now(); const el = $('#b_dues'); if (el) el.innerHTML = duesBarIn();
+  const d2 = s => String(s || '').split('-').reverse().join('-');
+  const row = x => '<div class="card" style="padding:10px 12px;' + (x.over ? 'border-left:4px solid var(--bad)' : '') + '"><div class="row"><b class="grow">' + esc(x.name || '–') + '</b><b' + (x.over ? ' class="neg"' : '') + '>₹' + money(x.due) + '</b></div>' +
+    '<div class="tiny mute">' + esc(x.no) + ' · ' + d2(x.date) + ' · ' + esc(LOC_SHORT[x.loc] || x.loc) + ' · ' + (x.days === 0 ? 'today' : x.days + ' day' + (x.days === 1 ? '' : 's')) + (x.paid ? ' · received ₹' + money(x.paid) + ' of ₹' + money(x.total) : '') + ' · ' + esc(x.phone) + ' · by ' + esc(x.by) + '</div>' +
+    '<button class="btn sm" data-dob="' + esc(x.no) + '" style="margin-top:6px">Open bill / receive payment</button></div>';
+  $('#du_b', m).innerHTML = '<div class="bigp"><div><span>Due</span><b>₹' + money(r.totalDue) + '</b><span>' + r.open.length + ' bill' + (r.open.length === 1 ? '' : 's') + '</span></div><div><span>Over ' + r.overDays + ' days</span><b' + (r.overdue ? ' class="neg"' : '') + '>' + r.overdue + '</b><span>bills</span></div></div>' +
+    (r.open.length ? r.open.map(row).join('') : '<div class="empty small">Nothing due ✓</div>') +
+    (r.done.length ? '<h3>Fully paid (latest 30)</h3>' + r.done.map(x => '<div class="tiny" style="padding:4px 0;border-bottom:1px solid var(--line)">✓ ' + esc(x.no) + ' · ' + esc(x.name) + ' · ₹' + money(x.total) + ' · billed ' + d2(x.date) + '</div>').join('') : '');
+  $$('[data-dob]', m).forEach(bt => bt.onclick = () => { m.close(); openBill(bt.dataset.dob); });
+}
+
 function askApproval(t, pct) {
   let timer = null, closed = false;
   const items = B.lines.map(l => (l.name || 'Item') + ' ' + (l.unit === 'kg' ? (l.inUnit === 'g' ? l.inQty + ' g' : l.inQty + ' kg') : l.inQty + ' pcs')).join(', ').slice(0, 380);
@@ -4562,7 +4667,7 @@ async function dayCloseSheet(loc, date) {
     $('#dc_b', m).innerHTML =
       (R.saved ? '<div class="' + (sv.Status === 'Tallied' || sv.Status === 'Checked' ? 'okbox' : 'warnbox') + '" style="margin-bottom:10px">' + (sv.Status === 'Checked' ? '✓ Checked by ' + esc(sv['Checked by']) : sv.Status === 'Tallied' ? '✓ Closed and tallied' : '⚠ Closed with a difference') + ' – by ' + esc(sv['Closed by']) + ' at ' + new Date(sv['Closed at']).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '. You can correct and save again.</div>' : '') +
       '<div id="dc_ho"></div><h3 style="margin-top:0">1 · Sales in this app</h3><div class="bigp"><div><span>Cash</span><b>' + rs(a.cash) + '</b></div><div><span>UPI</span><b>' + rs(a.upi) + '</b></div><div><span>Card</span><b>' + rs(a.card) + '</b></div></div>' +
-      '<div class="tiny mute">' + a.bills + ' bill' + (a.bills === 1 ? '' : 's') + ' · total ' + rs(a.total) + (a.short ? ' · customers paid ' + rs(a.short) + ' less (already taken off)' : '') + (f.bank.n ? ' · UPI confirmed by ICICI emails ' + rs(f.bank.upi) : '') + '</div>' +
+      '<div class="tiny mute">' + a.bills + ' bill' + (a.bills === 1 ? '' : 's') + ' · total ' + rs(a.total) + (a.short ? ' · customers paid ' + rs(a.short) + ' less (already taken off)' : '') + (a.later ? ' · 🕒 pay later ' + rs(a.later) + ' (not collected today)' : '') + (a.recv && a.recv.n ? ' · <b>incl. ' + rs(a.recv.total) + ' received today for pay-later bills</b> (' + esc(a.recv.list) + ')' : '') + (f.bank.n ? ' · UPI confirmed by ICICI emails ' + rs(f.bank.upi) : '') + '</div>' +
       '<h3>2 · QueueBuster sales today</h3><div class="tiny mute" style="margin-bottom:6px">' + (q.bills ? 'Imported from QueueBuster (' + q.bills + ' bills).' : 'If anyone billed in QueueBuster today, type its day totals (QueueBuster → Reports → Daily payment breakup). Leave 0 if not.') + '</div>' +
       '<div class="grid3"><div><label class="f">Cash</label>' + inp('dc_qc', val('Cash sales (QueueBuster) ₹', q.bills ? q.cash : '')) + '</div><div><label class="f">UPI</label>' + inp('dc_qu', val('UPI sales (QueueBuster) ₹', q.bills ? q.upi : '')) + '</div><div><label class="f">Card</label>' + inp('dc_qk', val('Card sales (QueueBuster) ₹', q.bills ? q.card : '')) + '</div></div>' +
       '<h3>3 · Cash</h3><div class="grid2"><div><label class="f">Opening cash (float)</label>' + inp('dc_op', val('Opening cash ₹', R.opening)) + (R.opening != null && !R.saved ? '<div class="tiny mute">left in the drawer on ' + esc(R.openingFrom.split('-').reverse().join('-')) + '</div>' : '') + '</div>' +
