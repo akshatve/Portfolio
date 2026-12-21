@@ -112,8 +112,9 @@ export const experiences: Experience[] = [
     company: 'Wealth Clinic',
     // Title as stated on the Wealth Clinic internship certificate.
     role: 'Research and Financial Data Analyst Intern',
-    // Dates as stated on the internship certificate (15 Jan 2023 – 16 June 2023).
-    period: '01/2023 – 06/2023',
+    // Dates as stated on Akshat's résumé. Note: the internship certificate
+    // linked below states 15 Jan 2023 – 16 June 2023.
+    period: '03/2023 – 07/2023',
     // Supplied directly by Akshat (not present in the PDF résumé).
     points: [
       'Developed Python and SQL workflows to query and clean Tally ERP 9 ledgers, transforming raw financial data into structured datasets for analysis.',
@@ -170,7 +171,7 @@ export const projects: Project[] = [
   {
     number: '01',
     title: 'FinSavoir',
-    period: '09/2026 – 11/2026',
+    period: '08/2026 – 12/2026',
     demo: 'https://finsavoir.com',
     // Written from Akshat's architecture document and résumé. Every figure
     // below is his own; nothing is estimated or added.
