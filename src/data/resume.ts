@@ -172,24 +172,31 @@ export const projects: Project[] = [
     title: 'FinSavoir',
     period: '09/2026 – 11/2026',
     demo: 'https://finsavoir.com',
-    // Written from Akshat's own architecture document; no figures added.
+    // Written from Akshat's architecture document and résumé. Every figure
+    // below is his own; nothing is estimated or added.
     points: [
-      'FinSavoir is a full-stack financial analytics platform that brings market insights, company data and AI-driven financial summaries together in one place. It runs on a decoupled architecture that separates the user interface from the data processing and logic layer, so each side can be scaled and maintained on its own.',
-      'The frontend is built with Next.js and React, using server-side rendering and static generation for fast page loads and search visibility, with React hooks and the Context API holding user state and recently viewed companies. Dynamic routing builds a full profile for any ticker on request, with separate views for charts, financials, news and summaries alongside the login, register and profile pages.',
-      'The backend is a Python FastAPI service that handles requests asynchronously, which matters when live stock data is being fetched. PostgreSQL stores users, company profiles and financial records through SQLAlchemy, Pydantic schemas validate data before it reaches the database, Alembic manages schema migrations, and Docker keeps the application consistent across development, staging and production.',
-      'Market and news data is gathered with yfinance, feedparser and BeautifulSoup, then processed with pandas and numpy, with caching layers in front of the stock and news lookups to keep the app responsive. OpenAI and Groq models generate the financial summaries and power the chat endpoints, and authentication is handled with hashed passwords and JWT tokens.',
+      'FinSavoir is a full-stack financial research platform that turns raw regulatory disclosure into something a person can actually compare. It normalises more than 151,000 facts drawn from over 77,000 SEC filings across more than 8,000 companies, so figures that each company reports in its own format and its own wording become directly comparable from one business to the next.',
+      'That normalisation is the hard part of the work. Filings vary in structure, label the same line item differently, restate past periods and change presentation between years, so the pipeline has to resolve all of that into one consistent set of facts before any analysis can be trusted. Every number the platform shows stays traceable back to the filing it came from, which means a figure can be checked at its source rather than taken on faith.',
+      'Around that core it integrates the SEC, Massive and Treasury APIs with TradingView charts, bringing statements, live prices and macroeconomic data into a single view. Company financials sit next to market movement and the wider rate and macro backdrop, instead of being spread across separate tools that have to be reconciled by hand.',
+      'On top of that data sit the analysis tools: peer benchmarking to measure a company against comparable businesses, scenario analysis to test how outcomes shift when assumptions change, forecasting, valuation and risk tooling. Each of them resolves back to the source filings, so an output can be followed all the way down to the disclosure it rests on.',
+      'The frontend is built with Next.js and React, using server-side rendering and static generation for fast page loads and search visibility, with React hooks and the Context API holding user state and recently viewed companies. Dynamic routing builds a full profile for any ticker on request, with separate views for charts, financials, news and summaries, alongside login, register and profile pages and a SwiftUI companion client.',
+      'The backend is a Python FastAPI service that handles requests asynchronously, which matters when live market data is being fetched. PostgreSQL stores users, company profiles and financial records through SQLAlchemy, hosted on Supabase, with Pydantic schemas validating data before it reaches the database, Alembic managing migrations, caching layers in front of the stock and news lookups, Docker keeping environments consistent, and Railway running the deployment.',
+      'Market and news data is gathered with yfinance, feedparser and BeautifulSoup, then processed with pandas and numpy. OpenAI and Groq models generate the financial summaries and power the chat endpoints, and authentication is handled with hashed passwords and JWT tokens.',
     ],
-    // Drawn only from the technologies named in the architecture document.
     skills: [
+      'Python',
       'Next.js',
       'React',
-      'Python',
+      'SwiftUI',
       'FastAPI',
       'PostgreSQL',
+      'Supabase',
       'SQLAlchemy',
+      'Railway',
       'Docker',
+      'SEC Filings Data',
+      'TradingView Charts',
       'pandas & numpy',
-      'yfinance',
       'OpenAI / Groq',
       'JWT Authentication',
     ],
@@ -199,11 +206,14 @@ export const projects: Project[] = [
     number: '02',
     title: 'Fake News Classifier',
     period: '05/2026 – 06/2026',
-    // Description and skills supplied directly by Akshat.
+    // Description and skills supplied directly by Akshat; the explanatory
+    // passages expand on his bullets without adding new results.
     points: [
-      'Engineered an end-to-end NLP credibility pipeline using a corpus of ~44K real-world news articles to evaluate news authenticity beyond simple binary labels.',
-      'Built and benchmarked a classical lexical model (TF-IDF + Logistic Regression) against a fine-tuned contextual Transformer (DistilBERT), achieving 99% test accuracy on held-out data.',
-      'Designed a probabilistic output framework featuring token attribution highlighting and calibrated confidence scoring to prioritize ethical, non-binary credibility assessments over false certainty.',
+      'An end-to-end NLP credibility pipeline built on a corpus of roughly 44,000 real-world news articles, designed to judge how trustworthy a piece of writing looks rather than to stamp it true or false.',
+      'Two approaches were built and benchmarked against each other. The first is a classical lexical model, TF-IDF weighting feeding a logistic regression, which judges an article by the words it leans on and the terms that make it unusual against the rest of the corpus. The second is a fine-tuned contextual transformer, DistilBERT, which reads a sentence in order and in context, so meaning that depends on word order and surrounding phrasing is available to it. Both reached 99% accuracy on held-out test data.',
+      'Running them side by side is the point rather than a formality. When a light, fully interpretable model matches a far heavier one, that is worth knowing: the simple model is cheaper to run, easier to inspect and easier to defend, and the comparison shows how much of the signal is carried by vocabulary alone before any contextual understanding is added.',
+      'The output was deliberately designed not to be a verdict. Token attribution highlights the words that pushed a decision, so a reader can see which parts of the text drove the result, and confidence scoring is calibrated so that a stated probability reflects how often the model is actually right at that level. A piece of writing the model is unsure about is shown as uncertain rather than rounded into a confident answer.',
+      'That framing is an ethical choice as much as a technical one. Automated credibility judgments carry real weight, and a system that hides its uncertainty behind a binary label invites more trust than it has earned, so this one reports what it does not know.',
     ],
     skills: [
       'Python',
@@ -219,39 +229,72 @@ export const projects: Project[] = [
     number: '03',
     title: 'GoodsFlow — Inventory & Shortage Analytics Platform',
     period: '04/2026',
-    // Reworded from the résumé's single sentence so the opening no longer
-    // echoes project 01. Facts are unchanged — nothing added or dropped.
+    // Akshat's résumé bullets, with explanatory passages that expand on them
+    // without adding figures the résumé does not state.
     points: [
-      'Designed a predictive logistics pipeline in Python, with data seeding for edge cases.',
-      'Developed a localized shortage scorer and a demand trend analyzer.',
-      'Emitted JSON datasets for downstream dashboards.',
+      'A predictive logistics pipeline written in Python that estimates where stock is about to run short, rather than reporting the shortage after it has already cost a sale.',
+      'The pipeline is seeded with deliberately awkward data so the edge cases are exercised before production does it first: locations with almost no sales history, sudden one-off spikes, and the sparse, irregular patterns that break naive forecasting. Logistics data is messy in exactly these ways, and a model tuned only on well-behaved history tends to fail precisely where the cost of failing is highest.',
+      'A localised shortage scorer rates each location on its own terms instead of against a single network-wide threshold. Demand differs between sites, so what counts as a dangerously low shelf in one place is comfortable cover in another, and scoring locally keeps the warnings meaningful rather than drowning the high-volume sites in alerts.',
+      'Running alongside it, a demand trend analyser separates a genuine shift in demand from ordinary week-to-week noise, which is what decides whether a dip deserves a restock or should simply be left alone.',
+      'The results are emitted as JSON datasets for downstream dashboards rather than rendered in place, which keeps the analytics layer independent of whatever reads it. The scoring can be rerun, extended or replaced without touching the presentation layer, and any dashboard that can read JSON can consume the output.',
     ],
-    skills: ['Python', 'JSON'],
+    skills: ['Python', 'JSON', 'Predictive Analytics', 'Demand Forecasting', 'Edge-Case Seeding'],
     visual: 'flow',
   },
   {
     number: '04',
     title: 'Fake Review Detection Pipeline',
     period: '05/2026 – 06/2026',
-    // Paragraphs 1 and 3 are Akshat's résumé bullets, verbatim. Paragraphs 2
-    // and 4 only explain those bullets — no models, metrics or results added.
+    // Résumé bullets verbatim in substance, with the measured results Akshat
+    // reports on his résumé. No figures added.
     points: [
-      'Co-authored a detection pipeline on a 40,000-instance dataset using TF-IDF and stylometric features to flag fake reviews.',
-      'The pipeline reads each review in two complementary ways: TF-IDF weighting captures what a review says through the terms it relies on, while stylometric features capture how it is written. Combining content and writing style gives the detector more than one signal to separate fabricated reviews from genuine ones.',
-      'Built a TextAttack framework measuring classifier degradation under adversarial attacks to expose robustness gaps.',
-      'Rather than stopping at performance on clean data, the framework uses TextAttack to generate deliberately perturbed versions of reviews and measures how far the classifier degrades when its inputs are manipulated — surfacing where a detector that looks strong under normal conditions can be evaded.',
+      'A co-authored detection pipeline that benchmarks seven detectors on a dataset of 40,432 reviews, testing which signals actually separate fabricated reviews from genuine ones.',
+      'The strongest model, a fine-tuned RoBERTa transformer, reached 95.8% accuracy with a 0.996 AUC. AUC matters more than accuracy here because it measures how well the model ranks a genuine review above a fake one across every possible threshold, rather than how it performs at one arbitrary cut-off.',
+      'The classical side of the pipeline reads reviews in two complementary ways: TF-IDF weighting captures what a review says through the terms it relies on, while 15 stylometric features capture how it is written — sentence construction, punctuation habits, word-length patterns and the other fingerprints of authorship that survive a change of topic. Adding those features lifted TF-IDF logistic regression to 95.2%, statistically tied with RoBERTa under a McNemar test at p = 0.12.',
+      'That tie is the most useful result in the project. A difference of 0.6 points sounds like a win for the transformer, but the McNemar test asks whether the two models disagree in a way that could be chance, and at p = 0.12 it cannot be ruled out. A linear model that runs in milliseconds, can be inspected feature by feature and costs almost nothing to serve is holding its own against a fine-tuned transformer.',
+      'The difference that does hold up is in what each model costs when it is wrong. Held at 95% recall, RoBERTa falsely flagged 1.4% of genuine reviews, against 20% for Naive Bayes. On a real platform that gap is the whole product: a detector that wrongly flags one honest review in five punishes legitimate customers at a rate no business would accept, however good its headline accuracy looks.',
+      'A TextAttack framework measures classifier degradation under adversarial attack, generating deliberately perturbed versions of reviews to expose robustness gaps. Rather than stopping at performance on clean data, it shows how far each detector falls when its inputs are manipulated — surfacing where a model that looks strong under normal conditions can be evaded by someone who knows it is there.',
     ],
-    // Drawn only from the techniques named in the résumé bullets.
     skills: [
-      'NLP',
+      'Python',
+      'scikit-learn',
+      'PyTorch',
+      'Hugging Face (RoBERTa)',
       'TF-IDF',
       'Stylometric Features',
       'TextAttack',
-      'Adversarial Attacks',
-      'Robustness Evaluation',
-      'Fake Review Detection',
+      'McNemar Significance Testing',
+      'ROC AUC Evaluation',
     ],
     visual: 'adversarial',
+  },
+  {
+    number: '05',
+    title: 'Applied Financial Analytics',
+    period: '01/2026 – 03/2026',
+    // Interactive dashboard, published as a static page from
+    // public/demos/finlens/index.html.
+    demo: '/demos/finlens/',
+    // Akshat's résumé bullets, expanded with the dashboard description he
+    // supplied earlier. No figures added.
+    points: [
+      'An interactive Python dashboard that merges 20 years of financial statements for six technology firms — Apple, NVIDIA, Meta, Alphabet, TSMC and Keysight — into one comparable dataset, then runs automated quantitative evaluation and linear predictive modelling across it.',
+      'Merging two decades of filings for six companies is the groundwork the analysis depends on. Income statements, balance sheets and cash flow statements have to line up across years and across businesses before any cross-company comparison means anything, and from that combined dataset the platform evaluates revenue streams, net margins, return on assets, return on equity and EBITDA.',
+      'Growth is modelled with regression and validated rather than asserted. R² reports how much of the movement the model actually explains, t-tests establish whether the relationships found are strong enough to take seriously or could be noise, and forecasts are published with 90% prediction intervals — a stated range with a stated confidence level, instead of a single number implying precision the data does not support.',
+      'Alongside the preloaded company analytics, a flexible data ingestion module lets a user upload their own multi-statement CSV files through an interactive workspace, with parsing, feature extraction and regression running on the uploaded data inside the application. The same analysis can be pointed at any company whose statements the user can supply, rather than being limited to the six built in.',
+    ],
+    skills: [
+      'Python',
+      'R',
+      'Alpha Vantage API',
+      'Linear Regression',
+      'Statistical Inference (R², t-tests)',
+      'Prediction Intervals',
+      'Financial Statement Analysis',
+      'CSV Data Ingestion',
+      'Data Visualisation',
+    ],
+    visual: 'finance',
   },
 ];
 
