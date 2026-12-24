@@ -242,10 +242,18 @@ function Showcase() {
                     <span className="font-mono text-[10px] tracking-wide2 text-beige-400">
                       {active.period}
                     </span>
-                    {active.demo && (
-                      <DemoLink href={active.demo} title={active.title} label={active.demoLabel} />
+                    {(active.demo || active.repo) && (
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {active.demo && (
+                          <DemoLink
+                            href={active.demo}
+                            title={active.title}
+                            label={active.demoLabel}
+                          />
+                        )}
+                        {active.repo && <RepoLink href={active.repo} title={active.title} />}
+                      </div>
                     )}
-                    {active.repo && <RepoLink href={active.repo} title={active.title} />}
                   </div>
                 </div>
 
@@ -325,10 +333,14 @@ function StackedCard({ project }: { project: Project }) {
           <span className="font-mono text-[10px] tracking-wide2 text-beige-400">
             {project.period}
           </span>
-          {project.demo && (
-            <DemoLink href={project.demo} title={project.title} label={project.demoLabel} />
+          {(project.demo || project.repo) && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {project.demo && (
+                <DemoLink href={project.demo} title={project.title} label={project.demoLabel} />
+              )}
+              {project.repo && <RepoLink href={project.repo} title={project.title} />}
+            </div>
           )}
-          {project.repo && <RepoLink href={project.repo} title={project.title} />}
         </div>
       </div>
 

@@ -175,6 +175,7 @@ export const projects: Project[] = [
     demo: 'https://finsavoir.com',
     // Written from Akshat's architecture document and résumé. Every figure
     // below is his own; nothing is estimated or added.
+    repo: 'https://github.com/akshatve/FinSavoir',
     points: [
       'FinSavoir is a full-stack financial research platform that turns raw regulatory disclosure into something a person can actually compare. It normalises more than 151,000 facts drawn from over 77,000 SEC filings across more than 8,000 companies, so figures that each company reports in its own format and its own wording become directly comparable from one business to the next.',
       'That normalisation is the hard part of the work. Filings vary in structure, label the same line item differently, restate past periods and change presentation between years, so the pipeline has to resolve all of that into one consistent set of facts before any analysis can be trusted. Every number the platform shows stays traceable back to the filing it came from, which means a figure can be checked at its source rather than taken on faith.',
@@ -211,6 +212,7 @@ export const projects: Project[] = [
     demoLabel: 'Live Dashboard',
     // Written from Akshat's own README and full report in the repository.
     // Every figure below is his; none are estimated or added.
+    repo: 'https://github.com/akshatve/Credit-Card-Default-Predictor',
     points: [
       'Almost half of the people who default on a credit card were not late the month before. This project goes looking for them, asks how much a model can really know about them, and works out when acting on that knowledge is worth the cost. It runs on the UCI Default of Credit Card Clients data — Taiwanese cardholders recorded during the 2005 card debt crisis — with 5,993 customers locked away and scored exactly once: ROC-AUC 0.778 (95% interval 0.762 to 0.792), PR-AUC 0.560, average predicted risk 22.0% against an actual 22.1%.',
       'A headline score flatters a model, because customers who are already late are easy to spot. Restricted to customers who are not late, test AUC drops from 0.778 to 0.680. A specialist model trained only on that group did no better — 0.696 against 0.698 in cross-validation — which points to the data as the limit rather than the algorithm. What does give them away is memory: the typical high-risk customer in that group was late about three months ago and has since caught up, and flagging the riskiest 20% of them catches 37% of the hidden defaults.',
@@ -314,6 +316,7 @@ export const projects: Project[] = [
     demoLabel: 'Live Dashboard',
     // Akshat's résumé bullets, expanded with the dashboard description he
     // supplied earlier. No figures added.
+    repo: 'https://github.com/akshatve/Applied-Financial-Analytics',
     points: [
       'An interactive Python dashboard that merges 20 years of financial statements for six technology firms — Apple, NVIDIA, Meta, Alphabet, TSMC and Keysight — into one comparable dataset, then runs automated quantitative evaluation and linear predictive modelling across it.',
       'Merging two decades of filings for six companies is the groundwork the analysis depends on. Income statements, balance sheets and cash flow statements have to line up across years and across businesses before any cross-company comparison means anything, and from that combined dataset the platform evaluates revenue streams, net margins, return on assets, return on equity and EBITDA.',
