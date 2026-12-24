@@ -205,6 +205,38 @@ export const projects: Project[] = [
   },
   {
     number: '02',
+    title: 'Credit Card Default Predictor',
+    period: '12/2026',
+    demo: 'https://vermakshat.com/Credit-Card-Default-Predictor/',
+    // Written from Akshat's own README and full report in the repository.
+    // Every figure below is his; none are estimated or added.
+    points: [
+      'Almost half of the people who default on a credit card were not late the month before. This project goes looking for them, asks how much a model can really know about them, and works out when acting on that knowledge is worth the cost. It runs on the UCI Default of Credit Card Clients data — Taiwanese cardholders recorded during the 2005 card debt crisis — with 5,993 customers locked away and scored exactly once: ROC-AUC 0.778 (95% interval 0.762 to 0.792), PR-AUC 0.560, average predicted risk 22.0% against an actual 22.1%.',
+      'A headline score flatters a model, because customers who are already late are easy to spot. Restricted to customers who are not late, test AUC drops from 0.778 to 0.680. A specialist model trained only on that group did no better — 0.696 against 0.698 in cross-validation — which points to the data as the limit rather than the algorithm. What does give them away is memory: the typical high-risk customer in that group was late about three months ago and has since caught up, and flagging the riskiest 20% of them catches 37% of the hidden defaults.',
+      'How much payment history is worth keeping was measured rather than assumed. Each month up to the fourth adds a small, reliable gain and then the signal stops: one to three months adds 0.014 AUC (0.009 to 0.020), while three to six adds 0.003, an interval that includes zero. Fifteen engineered behaviour features — months since last late, the share of each bill paid, implied new spending — added 0.005 AUC in cross-validation but only 0.002 on the test set, again with zero inside the interval, and are reported as promising rather than proven.',
+      'The comparison that mattered most was inputs against algorithms. Treating repayment status as categories and taking logs of the money amounts lifts logistic regression from 0.725 to 0.777 AUC, which closes most of the distance to XGBoost at 0.786. The learning curve is flattening too, so more customers of the same kind would add little; new kinds of data, such as income, would likely add more than a more powerful model would.',
+      'A risk score is not a decision, so the project carries the work through to the action. A bank should call when risk × balance × the share of the balance saved exceeds the cost of calling. Under assumed figures of NT$500 a call and 10% of a defaulter\u2019s balance recovered, calling everyone above 50% risk earns less than calling everyone, because a pure risk threshold ignores how much money is at stake. A simple rule using late-or-not and balance earns NT$816 per customer; the model earns NT$843, NT$28 more with a 95% interval of 17 to 38. The costs are assumptions rather than bank data, so the result is published as a grid showing how the answer moves — the model is worth most when calls are expensive.',
+      'Two findings run against common practice. Class weighting, the standard reflex for imbalanced data, left AUC unchanged here but pushed the average prediction to 41% when the true rate is 22% — useless for a decision rule that needs honest probabilities — so the final model uses no weights. And the data itself turned out to be irregular: "one month late" appears 3,667 times in September against 34 times across the other five months combined, 991 customers jump from not late to two months late in a single step, and 1,154 are marked late with no bill owed the month before. Two repayment codes absent from the official documentation were decoded from payment behaviour instead.',
+      'Fairness was tested rather than asserted. Dropping sex, age, education and marital status costs about 0.0015 AUC, so the final model does without them — but the report is explicit that this does not close the gaps. Reliable payers whose highest education is high school are still wrongly flagged 14% of the time against 8% for graduate school, because columns like credit limit can carry the same information. Alongside that sit the method and the limits: 35 duplicate customers removed so none could appear in both splits, modelling choices made by cross-validation on the 80% that was not locked away, fold-by-fold comparisons with Nadeau-Bengio corrected intervals, and a plain statement that one bank, one country and one month of outcomes cannot say how the model would hold up over time.',
+      'The findings are published as a browser demo that runs with no frameworks and no tracking: change a customer and watch their risk move with each input\u2019s exact contribution, play a round of ten real customers against the model, or explore every test customer as a square and decide how many to call. Over 100,000 simulated deals of five defaulters and five others, the model identified 3.6 of the 5 on average — 3.2 when nobody is currently late — against 2.5 for guessing. The predictor on the page is a deliberately smaller model whose trees split once each, so a prediction is a sum of one curve per input and every contribution can be shown exactly; it scores 0.779 in cross-validation against 0.791 for the full model.',
+    ],
+    skills: [
+      'Python',
+      'pandas',
+      'scikit-learn',
+      'XGBoost',
+      'SHAP',
+      'Feature Engineering',
+      'Model Calibration',
+      'Cost-Benefit Modelling',
+      'Fairness Auditing',
+      'Cross-Validation',
+      'JavaScript',
+    ],
+    visual: 'credit',
+  },
+  {
+    number: '03',
     title: 'Fake News Classifier',
     period: '05/2026 – 06/2026',
     // Description and skills supplied directly by Akshat; the explanatory
@@ -227,7 +259,7 @@ export const projects: Project[] = [
     visual: 'fakenews',
   },
   {
-    number: '03',
+    number: '04',
     title: 'GoodsFlow — Inventory & Shortage Analytics Platform',
     period: '04/2026',
     // Akshat's résumé bullets, with explanatory passages that expand on them
@@ -243,7 +275,7 @@ export const projects: Project[] = [
     visual: 'flow',
   },
   {
-    number: '04',
+    number: '05',
     title: 'Fake Review Detection Pipeline',
     period: '05/2026 – 06/2026',
     // Résumé bullets verbatim in substance, with the measured results Akshat
@@ -270,7 +302,7 @@ export const projects: Project[] = [
     visual: 'adversarial',
   },
   {
-    number: '05',
+    number: '06',
     title: 'Applied Financial Analytics',
     period: '01/2026 – 03/2026',
     // Interactive dashboard, published as a static page from

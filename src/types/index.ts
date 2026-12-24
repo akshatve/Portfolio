@@ -59,7 +59,7 @@ export interface Project {
    * Visual treatment. 'fakenews' renders a bespoke interactive panel; the
    * others are abstract decorative motifs carrying no data.
    */
-  visual: 'fakenews' | 'text' | 'flow' | 'finance' | 'adversarial' | 'architecture';
+  visual: 'fakenews' | 'text' | 'flow' | 'finance' | 'adversarial' | 'architecture' | 'credit';
   /**
    * Optional live demo. A site-relative path to a page in /public (served as
    * a static file) or an absolute URL. Renders a "Live Demo" button under

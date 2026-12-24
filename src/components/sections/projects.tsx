@@ -15,6 +15,7 @@ import { FinanceVisual } from '@/components/shared/finance-visual';
 import { FlowVisual } from '@/components/shared/flow-visual';
 import { AdversarialVisual } from '@/components/shared/adversarial-visual';
 import { ArchitectureVisual } from '@/components/shared/architecture-visual';
+import { CreditVisual } from '@/components/shared/credit-visual';
 
 /** Grace period before an un-hovered preview releases. */
 const CLOSE_DELAY = 220;
@@ -290,6 +291,7 @@ function Visual({ project }: { project: Project }) {
   if (project.visual === 'flow') return <FlowVisual active />;
   if (project.visual === 'adversarial') return <AdversarialVisual active />;
   if (project.visual === 'architecture') return <ArchitectureVisual active />;
+  if (project.visual === 'credit') return <CreditVisual active />;
   return (
     <>
       <span className="absolute inset-0 opacity-60">
