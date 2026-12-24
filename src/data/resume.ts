@@ -242,6 +242,7 @@ export const projects: Project[] = [
     period: '05/2026 – 06/2026',
     // Description and skills supplied directly by Akshat; the explanatory
     // passages expand on his bullets without adding new results.
+    repo: 'https://github.com/akshatve/Fake-News-Detector-Project',
     points: [
       'An end-to-end NLP credibility pipeline built on a corpus of roughly 44,000 real-world news articles, designed to judge how trustworthy a piece of writing looks rather than to stamp it true or false.',
       'Two approaches were built and benchmarked against each other. The first is a classical lexical model, TF-IDF weighting feeding a logistic regression, which judges an article by the words it leans on and the terms that make it unusual against the rest of the corpus. The second is a fine-tuned contextual transformer, DistilBERT, which reads a sentence in order and in context, so meaning that depends on word order and surrounding phrasing is available to it. Both reached 99% accuracy on held-out test data.',
@@ -281,6 +282,7 @@ export const projects: Project[] = [
     period: '05/2026 – 06/2026',
     // Résumé bullets verbatim in substance, with the measured results Akshat
     // reports on his résumé. No figures added.
+    repo: 'https://github.com/akshatve/fake-review-detection',
     points: [
       'A co-authored detection pipeline that benchmarks seven detectors on a dataset of 40,432 reviews, testing which signals actually separate fabricated reviews from genuine ones.',
       'The strongest model, a fine-tuned RoBERTa transformer, reached 95.8% accuracy with a 0.996 AUC. AUC matters more than accuracy here because it measures how well the model ranks a genuine review above a fake one across every possible threshold, rather than how it performs at one arbitrary cut-off.',

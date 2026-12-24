@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Github } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { projects } from '@/data/resume';
 import type { Project } from '@/types';
@@ -245,6 +245,7 @@ function Showcase() {
                     {active.demo && (
                       <DemoLink href={active.demo} title={active.title} label={active.demoLabel} />
                     )}
+                    {active.repo && <RepoLink href={active.repo} title={active.title} />}
                   </div>
                 </div>
 
@@ -327,6 +328,7 @@ function StackedCard({ project }: { project: Project }) {
           {project.demo && (
             <DemoLink href={project.demo} title={project.title} label={project.demoLabel} />
           )}
+          {project.repo && <RepoLink href={project.repo} title={project.title} />}
         </div>
       </div>
 
@@ -362,6 +364,23 @@ function StackedCard({ project }: { project: Project }) {
  * Opens in a new tab: the demo is a standalone app, and replacing the portfolio
  * with it would lose the visitor's place in the page.
  */
+/** Source-code button, for projects with no live page of their own. */
+function RepoLink({ href, title }: { href: string; title: string }) {
+  return (
+    <Button asChild variant="outline" size="sm" className="group/repo">
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`${title} source code on GitHub (opens in a new tab)`}
+      >
+        <Github aria-hidden className="size-3.5" />
+        GitHub
+      </a>
+    </Button>
+  );
+}
+
 function DemoLink({ href, title, label }: { href: string; title: string; label?: string }) {
   const external = /^https?:\/\//.test(href);
   const text = label ?? (external ? 'Live Site' : 'Live Demo');

@@ -71,6 +71,11 @@ export interface Project {
    * "Live Demo" for a path in /public.
    */
   demoLabel?: string;
+  /**
+   * Public GitHub repository. Renders a "GitHub" button beside the date,
+   * for projects whose code is the thing to look at.
+   */
+  repo?: string;
 }
 
 export interface Certification {
