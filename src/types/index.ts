@@ -62,10 +62,15 @@ export interface Project {
   visual: 'fakenews' | 'text' | 'flow' | 'finance' | 'adversarial' | 'architecture' | 'credit';
   /**
    * Optional live demo. A site-relative path to a page in /public (served as
-   * a static file) or an absolute URL. Renders a "Live Demo" button under
-   * the date when present.
+   * a static file) or an absolute URL. Renders a button under the date when
+   * present.
    */
   demo?: string;
+  /**
+   * Button text for `demo`. Defaults to "Live Site" for an absolute URL and
+   * "Live Demo" for a path in /public.
+   */
+  demoLabel?: string;
 }
 
 export interface Certification {

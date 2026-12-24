@@ -208,6 +208,7 @@ export const projects: Project[] = [
     title: 'Credit Card Default Predictor',
     period: '12/2026',
     demo: 'https://vermakshat.com/Credit-Card-Default-Predictor/',
+    demoLabel: 'Live Dashboard',
     // Written from Akshat's own README and full report in the repository.
     // Every figure below is his; none are estimated or added.
     points: [
@@ -308,6 +309,7 @@ export const projects: Project[] = [
     // Interactive dashboard, published as a static page from
     // public/demos/finlens/index.html.
     demo: '/demos/finlens/',
+    demoLabel: 'Live Dashboard',
     // Akshat's résumé bullets, expanded with the dashboard description he
     // supplied earlier. No figures added.
     points: [

@@ -242,7 +242,9 @@ function Showcase() {
                     <span className="font-mono text-[10px] tracking-wide2 text-beige-400">
                       {active.period}
                     </span>
-                    {active.demo && <DemoLink href={active.demo} title={active.title} />}
+                    {active.demo && (
+                      <DemoLink href={active.demo} title={active.title} label={active.demoLabel} />
+                    )}
                   </div>
                 </div>
 
@@ -322,7 +324,9 @@ function StackedCard({ project }: { project: Project }) {
           <span className="font-mono text-[10px] tracking-wide2 text-beige-400">
             {project.period}
           </span>
-          {project.demo && <DemoLink href={project.demo} title={project.title} />}
+          {project.demo && (
+            <DemoLink href={project.demo} title={project.title} label={project.demoLabel} />
+          )}
         </div>
       </div>
 
@@ -358,8 +362,9 @@ function StackedCard({ project }: { project: Project }) {
  * Opens in a new tab: the demo is a standalone app, and replacing the portfolio
  * with it would lose the visitor's place in the page.
  */
-function DemoLink({ href, title }: { href: string; title: string }) {
+function DemoLink({ href, title, label }: { href: string; title: string; label?: string }) {
   const external = /^https?:\/\//.test(href);
+  const text = label ?? (external ? 'Live Site' : 'Live Demo');
 
   return (
     <Button asChild variant="outline" size="sm" className="group/demo">
@@ -367,9 +372,9 @@ function DemoLink({ href, title }: { href: string; title: string }) {
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`${title} ${external ? 'live site' : 'live demo'} (opens in a new tab)`}
+        aria-label={`${title} ${text.toLowerCase()} (opens in a new tab)`}
       >
-        {external ? 'Live Site' : 'Live Demo'}
+        {text}
         <ArrowUpRight
           aria-hidden
           className="transition-transform duration-500 ease-editorial group-hover/demo:-translate-y-0.5 group-hover/demo:translate-x-0.5"
