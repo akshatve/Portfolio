@@ -208,7 +208,10 @@ export const projects: Project[] = [
     number: '02',
     title: 'Credit Card Default Predictor',
     period: '12/2026',
-    demo: 'https://vermakshat.com/Credit-Card-Default-Predictor/',
+    // GitHub is not routing vermakshat.com/Credit-Card-Default-Predictor/ to
+    // the project's own Pages site at the moment; the github.io address
+    // serves it directly and redirects here if that routing returns.
+    demo: 'https://akshatve.github.io/Credit-Card-Default-Predictor/',
     demoLabel: 'Live Dashboard',
     // Written from Akshat's own README and full report in the repository.
     // Every figure below is his; none are estimated or added.
