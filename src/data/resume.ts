@@ -36,10 +36,20 @@ export const profile = {
     'Motivated Data Science undergraduate with a strong foundation in statistical modelling, data analysis, and visualisation. Experienced in leadership and cross-functional communication, with a proven ability to leverage technical skills for impactful results.',
   summaryLead:
     'Motivated Data Science undergraduate with a strong foundation in statistical modelling, data analysis, and visualisation.',
-  /** About section copy, written by Akshat. Rendered as separate paragraphs. */
+  /** About section copy, supplied by Akshat verbatim. Rendered as paragraphs. */
   about: [
-    'As a Data Science undergraduate at UC Davis, I am passionate about building end-to-end machine learning models, exploring natural language processing, and turning complex datasets into actionable insights. My technical toolkit relies heavily on Python, R, and SQL, with hands-on experience spanning adversarial NLP pipelines, predictive logistics analytics, and optimized relational database queries.',
-    'Beyond technical development, I bring real-world corporate analytics experience from industry internships, along with proven leadership as a former Marketing Director and Project Lead. I thrive at the intersection of quantitative analysis and strategic problem-solving, where I can translate technical findings into high-impact business solutions and collaborate with cross-functional teams.',
+    'I’m a Data Science undergraduate at the University of California, Davis, driven by curiosity and a desire to build technology that solves meaningful, real-world problems. My work spans data analytics, machine learning, and product development, with a particular interest in transforming complex information into intelligent, practical solutions.',
+    'From building FinSavoir, a financial intelligence platform covering over 8,000 companies, to developing operational software for a multi-store retail business, I’ve learned that the most impactful technology goes beyond algorithms and accuracy. It requires understanding people, identifying business challenges, and engineering solutions that deliver measurable value.',
+    'My experiences across industry internships, technical projects, and leadership roles have shaped me into someone who approaches problems with both analytical depth and an entrepreneurial mindset. I thrive at the intersection of data, technology, and business strategy, where curiosity becomes innovation and insights become impact.',
+  ],
+  /**
+   * Phrases lifted out of `about` with a lighter weight and brighter ink.
+   * Each must appear in the copy exactly as written here.
+   */
+  aboutEmphasis: [
+    'FinSavoir',
+    'over 8,000 companies',
+    'the intersection of data, technology, and business strategy',
   ],
   /** Résumé PDF in /public — replace the file to update the download. */
   resumeUrl: '/Akshat_Verma_Resume.pdf',

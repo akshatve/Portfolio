@@ -6,6 +6,30 @@ import { EASE_EDITORIAL } from '@/lib/utils';
 import { SectionLabel } from '@/components/shared/section-label';
 import { SplitText } from '@/components/shared/split-text';
 
+/** Escape a phrase for use inside a RegExp. */
+function escapeRe(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Lift `profile.aboutEmphasis` phrases out of a paragraph with brighter ink
+ * and a touch more weight. The copy itself is never altered.
+ */
+function emphasise(paragraph: string) {
+  const phrases = profile.aboutEmphasis;
+  const pattern = new RegExp(`(${phrases.map(escapeRe).join('|')})`, 'g');
+
+  return paragraph.split(pattern).map((part, i) =>
+    (phrases as readonly string[]).includes(part) ? (
+      <strong key={i} className="font-medium text-beige-100">
+        {part}
+      </strong>
+    ) : (
+      part
+    ),
+  );
+}
+
 /**
  * About + Education as one editorial spread rather than two boxed cards:
  * a large statement on the left, supporting prose and the degree on the right.
@@ -21,7 +45,7 @@ export function About() {
           <div className="lg:col-span-7">
             <SplitText
               as="h2"
-              text="Turning data into decisions."
+              text="Where data meets ambition."
               className="font-serif text-[clamp(2.4rem,6vw,4.6rem)] leading-[1.05] tracking-[-0.02em] text-beige-100"
             />
 
@@ -62,7 +86,7 @@ export function About() {
               whileInView="visible"
               viewport={{ once: true, margin: '-15%' }}
               transition={{ staggerChildren: 0.14 }}
-              className="flex flex-col gap-6"
+              className="flex flex-col gap-7"
             >
               {profile.about.map((paragraph) => (
                 <motion.p
@@ -72,9 +96,9 @@ export function About() {
                     visible: { opacity: 1, y: 0 },
                   }}
                   transition={{ duration: 1, ease: EASE_EDITORIAL }}
-                  className="text-[15px] leading-[1.85] text-beige-300 text-pretty sm:text-base"
+                  className="text-[15px] leading-[1.9] text-beige-300 text-pretty sm:text-base"
                 >
-                  {paragraph}
+                  {emphasise(paragraph)}
                 </motion.p>
               ))}
             </motion.div>
