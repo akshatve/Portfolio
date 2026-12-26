@@ -706,7 +706,29 @@ function pouchCanvas3(it, meta, k, imgs, sc) {
   cv.nvOver = y > by - .3;
   return cv;
 }
-function pouchDraw(it, meta, k, imgs) { let sc = 1, cv; do { cv = pouchCanvas3(it, meta, k, imgs, sc); sc -= .04; } while (cv.nvOver && sc > .8); return cv; }
+/* v18.86 batches: the batch comes from the stock (entered when goods come in); best before = packing day, 6 months after the batch month. */
+const PB = {};
+const pbFresh = k => !!(PB[k] && Date.now() - (PB[k].t || 0) < 600000);   // re-read after 10 min
+const canBatchEdit = () => !!(S.user && (S.user.role === 'Owner' || S.user.role === 'Manager'));
+function batchOkC(b) { let s = String(b || '').replace(/\D/g, ''); if (s.length === 3) s = '0' + s; return /^(0[1-9]|1[0-2])\d{2}$/.test(s) ? s : ''; }
+function bbFromBatch(batch, pk) { const b = batchOkC(batch); if (!b || !pk) return null; let m = +b.slice(0, 2) - 1 + 6, y = 2000 + +b.slice(2) + Math.floor(m / 12); m %= 12; return new Date(y, m, Math.min(pk.getDate(), new Date(y, m + 1, 0).getDate()), 12); }
+/** {batch, bb, err} for a batch packed on pk. */
+function bbCheck(batch, pk) {
+  const b = batchOkC(batch);
+  if (!b) return { err: batch ? 'batch no. must be 4 digits, month + year (e.g. 1026)' : 'no batch no. yet – ask the manager to set it in Stock → Batches' };
+  const bm = (2000 + +b.slice(2)) * 12 + (+b.slice(0, 2) - 1), pm = pk.getFullYear() * 12 + pk.getMonth();
+  if (bm > pm) return { batch: b, err: 'batch ' + b + ' is after the packing month – check the batch no.' };
+  const bb = bbFromBatch(b, pk), p0 = new Date(pk.getFullYear(), pk.getMonth(), pk.getDate());
+  if (bb <= p0) return { batch: b, bb: bb, err: 'batch ' + b + ' is past its 6 months (best before ' + pouchFmt(bb) + ') – do not pack it, ask the manager' };
+  return { batch: b, bb: bb };
+}
+/** Loads the batch each product is using now at a store (cached). */
+async function pouchBatches(loc, skus) {
+  const need = skus.filter((s, i, a) => a.indexOf(s) === i && !pbFresh(loc + '|' + s));
+  if (need.length) { const r = await call('batchFor', { loc: loc, skus: need }); Object.keys(r.list || {}).forEach(s => PB[loc + '|' + s] = Object.assign({ auto: r.list[s].batch, t: Date.now() }, r.list[s])); }
+  const o = {}; skus.forEach(s => o[s] = (PB[loc + '|' + s] || {}).batch || ''); return o;
+}
+function pouchDraw(it, meta, k, imgs) { if (it.batch) meta = Object.assign({}, meta, { batch: it.batch, bb: it.bb }); let sc = 1, cv; do { cv = pouchCanvas3(it, meta, k, imgs, sc); sc -= .04; } while (cv.nvOver && sc > .8); return cv; }
 /** Prints the stickers: list = [{p, g}]. */
 async function printPouch(list, meta) {
   if (typeof PRINT_PAGE === 'undefined' || typeof packBits !== 'function') { toast('Printing is not available on this screen', true); return false; }
@@ -734,16 +756,35 @@ function pouchBillBox() {
     '<div class="tiny mute">One 4 × 3 inch sticker for each pouch of a loose item. Packed items (with their own label) need none. The bill cannot be saved until they are printed.</div>' +
     list.map(ii).join('') +
     (noData.length ? '<div class="warnbox bad" style="margin-top:6px">No label details yet for ' + noData.map(it => esc(String(it.name).replace(/^Nutvique\s+/i, ''))).join(', ') + ' – these cannot go in a delivery order until the owner adds them.</div>' :
-      '<div class="grid3" style="margin-top:6px"><div><label class="f">Batch No.</label><input class="i" id="pk_b" value="' + esc(pouchLs.get('batch', '')) + '" oninput="pouchLs.set(\'batch\',this.value.trim())"></div>' +
-      '<div><label class="f">Packed on</label><div class="i" style="background:#f4f2ec">' + pouchFmt(new Date()) + '</div></div>' +
-      '<div><label class="f">Best before</label><input class="i" id="pk_bb" value="' + esc(B.stkBB || pouchBB(new Date(), 6)) + '" oninput="B.stkBB=this.value.trim()"></div></div>' +
+      pouchBatchRows(list, B.loc, new Date()) +
       '<button class="btn ' + (done ? 'ghost' : 'gold') + ' block" id="pk_go" onclick="pouchBillPrint()" style="margin-top:8px">🖨 ' + (done ? 'Print again' : 'Print ' + list.length + ' pouch sticker' + (list.length > 1 ? 's' : '')) + '</button>') + '</div>';
 }
+/** v18.86: one row per product – batch (automatic, managers can change it) + best before. */
+function pouchBatchRows(list, loc, pk) {
+  const skus = list.map(it => it.sku).filter((s, i, a) => a.indexOf(s) === i);
+  const miss = skus.filter(s => !pbFresh(loc + '|' + s));
+  if (miss.length) { if (!B.pbLoad) { B.pbLoad = 1; pouchBatches(loc, miss).catch(() => null).then(() => { B.pbLoad = 0; drawBill(); }); } return '<div class="tiny mute" style="margin-top:6px">Loading batch numbers…</div>'; }
+  return '<div style="margin-top:6px"><div class="tiny mute">Packed on <b>' + pouchFmt(pk) + '</b> · batch from the stock (oldest first) · best before = 6 months from the batch month</div>' + skus.map(s => {
+    const p = S.bySku[s] || {}, x = PB[loc + '|' + s] || {}, c = bbCheck(x.batch, pk);
+    return '<div class="row" style="flex-wrap:nowrap;gap:6px;margin-top:4px"><span class="grow small">' + esc(String(p.name || s).replace(/^Nutvique\s+/i, '')) + '</span>' +
+      (canBatchEdit() ? '<input class="i" style="width:70px;padding:4px 6px" inputmode="numeric" maxlength="4" value="' + esc(x.batch || '') + '" onchange="pouchSetBatch(\'' + esc(loc) + '\',\'' + esc(s) + '\',this.value)">' : '<b class="small">' + esc(x.batch || '–') + '</b>') +
+      '<span class="small nowrap ' + (c.err ? 'neg' : '') + '">' + (c.err ? '⚠ ' + esc(c.err) : 'BB ' + pouchFmt(c.bb)) + '</span></div>';
+  }).join('') + '</div>';
+}
+function pouchSetBatch(loc, sku, v) { const k = loc + '|' + sku; PB[k] = Object.assign({}, PB[k] || {}, { batch: batchOkC(v) || String(v || '').trim() }); B.stk = null; drawBill(); }
+/** v18.86: per-item batch + best before for printing; null (with a message) if one cannot be packed. */
+async function pouchItems(list, loc, pk) {
+  await pouchBatches(loc, list.map(it => it.sku));
+  const bad = [];
+  const out = list.map(it => { const x = PB[loc + '|' + it.sku] || {}, c = bbCheck(x.batch, pk); if (c.err) bad.push(String(it.name || (S.bySku[it.sku] || {}).name || it.sku).replace(/^Nutvique\s+/i, '') + ': ' + c.err); return { p: S.bySku[it.sku], g: it.g, batch: c.batch, bb: c.bb ? pouchFmt(c.bb) : '' }; });
+  if (bad.length) { toast(bad.filter((v, i, a) => a.indexOf(v) === i)[0], true); return null; }
+  return out;
+}
 async function pouchBillPrint() {
-  const list = pouchSplit(B.lines), b = $('#pk_b') ? $('#pk_b').value.trim() : '';
-  if (!b) return toast('Type the batch number (from the bulk bag) first', true);
-  const meta = { loc: B.loc, batch: b, pkd: pouchFmt(new Date()), bb: ($('#pk_bb') && $('#pk_bb').value.trim()) || pouchBB(new Date(), 6) };
-  const ok = await printPouch(list.map(it => ({ p: S.bySku[it.sku], g: it.g })), meta);
+  const list = pouchSplit(B.lines), pk = new Date();
+  const items = await pouchItems(list, B.loc, pk).catch(e => { toast(e.message, true); return null; }); if (!items) return;
+  const meta = { loc: B.loc, batch: '', pkd: pouchFmt(pk), bb: '' };
+  const ok = await printPouch(items, meta);
   if (!ok) return;
   B.stk = pouchSig();
   const cnt = pouchCount(list), pz = B.pouch || (B.pouch = {});
@@ -755,9 +796,8 @@ async function pouchReprint(b) {
   const list = pouchSplit((b.lines || []).map(l => ({ sku: l.sku, name: l.name, unit: l.unit, qty: l.qty })));
   if (!list.length) return toast('This bill has no loose items', true);
   const d = b.date ? new Date(b.date + 'T12:00:00') : new Date();
-  const batch = prompt('Batch No. for the stickers', pouchLs.get('batch', '')); if (batch == null) return;
-  pouchLs.set('batch', batch.trim());
-  printPouch(list.map(it => ({ p: S.bySku[it.sku], g: it.g })), { loc: b.loc, batch: batch.trim(), pkd: pouchFmt(d), bb: pouchBB(d, 6) });
+  const items = await pouchItems(list, b.loc, d).catch(e => { toast(e.message, true); return null; }); if (!items) return;   // v18.86 batch from the stock
+  printPouch(items, { loc: b.loc, batch: '', pkd: pouchFmt(d), bb: '' });
 }
 /** Pouch tab: test / spare stickers for any loose item and weight. */
 function viewPouch() {
@@ -770,9 +810,9 @@ function viewPouch() {
     fld('Item', '<select class="i" id="pc_p">' + ps.map(p => '<option value="' + esc(p.sku) + '">' + esc(p.name.replace(/^Nutvique\s+/i, '')) + '</option>').join('') + '</select>') +
     fld('Weight', '<select class="i" id="pc_w">' + [100, 200, 250, 500, 1000].map(g => '<option value="' + g + '"' + (g === 250 ? ' selected' : '') + '>' + (g < 1000 ? g + ' g' : '1 kg') + '</option>').join('') + '</select>') +
     (locs.length ? fld('Packed at', '<select class="i" id="pc_l">' + locs.filter(l => l.name !== 'Event').map(l => '<option' + (l.name === loc0 ? ' selected' : '') + '>' + esc(l.name) + '</option>').join('') + '</select>') : '') +
-    fld('Batch No.', '<input class="i" id="pc_b" value="' + esc(pouchLs.get('batch', '')) + '">') +
+    fld('Batch No.', '<input class="i" id="pc_b" inputmode="numeric" maxlength="4"' + (canBatchEdit() ? '' : ' readonly style="background:#f4f2ec"') + '>') +
     fld('Date of packaging', '<input class="i" id="pc_d" type="date" value="' + iso + '">') +
-    fld('Best before', '<input class="i" id="pc_bb">') +
+    fld('Best before', '<input class="i" id="pc_bb" readonly style="background:#f4f2ec">') +
     fld('Stickers', '<input class="i num" id="pc_n" inputmode="numeric" value="1">') + '</div>' +
     (locs.length ? '' : '<div class="tiny mute" style="margin-top:6px">Open the Bill tab once so the store address and FSSAI licence load.</div>') +
     '<div id="pc_pv" style="margin-top:12px;text-align:center"></div><div class="tiny mute" id="pc_pr" style="text-align:center"></div>' +
@@ -786,13 +826,17 @@ function viewPouch() {
     $('#pc_pv').innerHTML = ''; $('#pc_pv').appendChild(cv);
     const pr = pouchPrice(it.p, it.g); $('#pc_pr').textContent = 'Our price ' + inr(pr.sell, 2) + ' · MRP ' + inr(pr.mrp, 2) + ' (per-kg price × weight)';
   };
-  const autoBB = () => { $('#pc_bb').value = pouchBB(new Date($('#pc_d').value + 'T12:00:00'), 6); };
-  autoBB();
-  ['pc_p', 'pc_w', 'pc_l', 'pc_bb'].forEach(id => { if ($('#' + id)) $('#' + id).onchange = preview; });
-  $('#pc_b').onchange = () => { pouchLs.set('batch', $('#pc_b').value.trim()); preview(); };
+  // v18.86: batch = the one this store is using for the item (from the stock); best before = 6 months from the batch month
+  const pk = () => new Date($('#pc_d').value + 'T12:00:00');
+  const autoBB = () => { const c = bbCheck($('#pc_b').value.trim(), pk()); $('#pc_bb').value = c.bb ? pouchFmt(c.bb) : ''; $('#pc_pr').dataset.err = c.err || ''; if (c.err) $('#pc_pr').textContent = '⚠ ' + c.err; };
+  const loadB = async () => { const loc = $('#pc_l') ? $('#pc_l').value : loc0, s = $('#pc_p').value; if (!s || !loc) return; try { const o = await pouchBatches(loc, [s]); $('#pc_b').value = o[s] || ''; } catch (e) { toast(e.message, true); } autoBB(); preview(); };
+  ['pc_w'].forEach(id => { if ($('#' + id)) $('#' + id).onchange = preview; });
+  $('#pc_p').onchange = loadB; if ($('#pc_l')) $('#pc_l').onchange = loadB;
+  $('#pc_b').onchange = () => { autoBB(); preview(); };
   $('#pc_d').onchange = () => { autoBB(); preview(); };
+  loadB();
   if ($('#pc_l')) $('#pc_l').addEventListener('change', () => pouchLs.set('loc', $('#pc_l').value));
-  $('#pc_go').onclick = () => { const n = Math.round(num($('#pc_n').value)); if (!(n >= 1 && n <= 50)) return toast('1 to 50 stickers', true); const it = item(); printPouch(Array.from({ length: n }, () => it), meta()); };
+  $('#pc_go').onclick = () => { const n = Math.round(num($('#pc_n').value)); if (!(n >= 1 && n <= 50)) return toast('1 to 50 stickers', true); const c = bbCheck($('#pc_b').value.trim(), pk()); if (c.err) return toast(c.err, true); const it = item(); printPouch(Array.from({ length: n }, () => it), meta()); };
   preview();
 }
 
@@ -999,6 +1043,8 @@ function lineHtml(l, i, lc) {
       if (tot && Math.abs(tot - num(l.qty)) > 0.001 && /^(KG|KGS|KILO|PCS|NOS|PC)$/i.test(l.unit)) h += '<div class="tiny" style="color:var(--warn);margin-top:6px">Quantities add up to ' + qfmt(tot) + ' but the invoice line is ' + qfmt(l.qty) + ' ' + esc(l.unit) + '.</div>';
     }
   }
+  const needB = !l.skip && ((l.alloc || []).some(a => a.sku && unitOf(S.bySku[a.sku]) === 'kg') || (l.how === 'new' && l.newItem && /loose/i.test(l.newItem.pack || '')));   // v18.86
+  if (needB) h += '<div class="row" style="margin-top:8px;gap:8px;align-items:flex-end;flex-wrap:nowrap"><div style="width:130px"><label class="f">Batch no. (MMYY)</label><input class="i" data-l="batch" inputmode="numeric" maxlength="4" placeholder="e.g. 1026" value="' + esc(l.batch || '') + '"' + (l.batch && !batchOkC(l.batch) ? ' style="border-color:var(--bad)"' : '') + '></div><div class="tiny mute grow">From the supplier\'s bag. Goes on the pouch stickers – best before = 6 months from this month.</div></div>';
   h += '<div class="row" style="margin-top:10px;gap:6px">' + (l.skip ? '<button class="btn sm ghost" data-act="unskip">Include this line</button>' :
     (l.how === 'new' ? '<button class="btn sm ghost" data-act="existing">It is an existing product</button>' : '<button class="btn sm ghost" data-act="split">+ Split into another product</button><button class="btn sm ghost" data-act="new">It is a new product</button>') +
     '<button class="btn sm ghost" data-act="skip">Skip (don\'t stock)</button>') + '<div class="grow"></div><button class="btn sm ghost" data-act="remove" title="Remove line">Remove</button></div></div>';
@@ -1417,7 +1463,7 @@ const SK = { tab: 'stock', boot: null };
 async function viewStock() {
   if (!can('stockView')) { $('#view').innerHTML = '<div class="warnbox">You do not have the right to see stock. Ask the owner.</div>'; return; }
   const tabs = [['stock', 'Stock'], can('goodsIn') && ['in', 'Stock in'], can('transfer') && ['tr', 'Transfer'], (can('checkTransfer') || can('transfer')) && ['ck', 'Check'],
-    can('stock') && ['out', 'Stock out'], ['hist', 'History']].filter(Boolean);
+    can('stock') && ['out', 'Stock out'], ['bt', '🏷 Batches'], ['hist', 'History']].filter(Boolean);
   if (!tabs.some(t => t[0] === SK.tab)) SK.tab = 'stock';
   const wait = SK.boot ? SK.boot.transfers.waiting.filter(t => t.canCheck).length : 0;
   $('#view').innerHTML = '<div class="chips" id="sk_t" style="margin-bottom:10px">' + tabs.map(t => '<button data-t="' + t[0] + '" class="' + (SK.tab === t[0] ? 'on' : '') + '">' + t[1] + (t[0] === 'ck' && wait ? ' <span class="badge" style="position:static">' + wait + '</span>' : '') + '</button>').join('') + '</div><div id="sk_b"></div>';
@@ -1429,7 +1475,7 @@ async function viewStock() {
     const w2 = SK.boot.transfers.waiting.filter(t => t.canCheck).length;
     const ckb = $('#sk_t [data-t="ck"]'); if (ckb) ckb.innerHTML = 'Check' + (w2 ? ' <span class="badge" style="position:static">' + w2 + '</span>' : '');
   }
-  ({ stock: stockList, in: stockIn, tr: stockTransfer, ck: stockCheck, out: stockOutForm, hist: stockHistory }[SK.tab])();
+  ({ stock: stockList, in: stockIn, tr: stockTransfer, ck: stockCheck, out: stockOutForm, bt: stockBatches, hist: stockHistory }[SK.tab])();
 }
 function stockList() {
   const locs = S.locations;
@@ -1592,17 +1638,43 @@ function lineEditor(box, lines, opt) {
       return '<div class="row" style="margin-bottom:8px;flex-wrap:nowrap"><div class="grow"><b>' + esc(p.name) + '</b><div class="tiny mute">' + esc(l.sku) + (have != null ? ' · at ' + esc(LOC_SHORT[loc] || loc) + ': <span class="' + (have - num(l.qty) < 0 ? 'neg' : '') + '">' + qfmt(have) + ' ' + unitOf(p) + '</span>' : '') + '</div></div>' +
         '<input class="i num" style="width:90px" data-q="' + i + '" inputmode="decimal" placeholder="' + unitOf(p) + '" value="' + esc(l.qty) + '">' +
         (opt.cost ? '<input class="i num" style="width:90px" data-c="' + i + '" inputmode="decimal" placeholder="₹ cost/' + unitOf(p) + '" value="' + esc(l.cost || '') + '">' : '') +
+        (opt.batch && unitOf(p) === 'kg' ? '<input class="i" style="width:78px" data-bt="' + i + '" inputmode="numeric" maxlength="4" placeholder="Batch" title="Batch no. from the bag (MMYY, e.g. 1026)" value="' + esc(l.batch || '') + '">' : '') +
         '<button class="btn sm ghost" data-x="' + i + '">×</button></div>'; }).join('') : '<div class="mute small" style="margin-bottom:8px">No products yet.</div>') +
       '<div class="row"><button class="btn sm ghost" data-add>+ Add product</button>' + (IN_APP ? '<button class="btn sm ghost" data-scan>📷 Scan</button>' : '') + '</div>';
     $$('[data-q]', box).forEach(el => el.oninput = () => { lines[+el.dataset.q].qty = el.value; });
     $$('[data-c]', box).forEach(el => el.oninput = () => { lines[+el.dataset.c].cost = el.value; });
+    $$('[data-bt]', box).forEach(el => el.oninput = () => { lines[+el.dataset.bt].batch = el.value.trim(); });
     $$('[data-x]', box).forEach(el => el.onclick = () => { lines.splice(+el.dataset.x, 1); draw(); });
     $('[data-add]', box).onclick = async () => { const s = await pickProduct({ title: 'Add product' }); if (s && !lines.some(l => l.sku === s)) { lines.push({ sku: s, qty: '' }); draw(); } };
     if ($('[data-scan]', box)) $('[data-scan]', box).onclick = () => scanSheet('Scan products', code => { const p = findByCode(code); if (!p) return { ok: false, text: 'Not in the list: ' + code };
       const ex = lines.find(l => l.sku === p.sku); if (ex) ex.qty = String(num(ex.qty) + (unitOf(p) === 'kg' ? 0 : 1)); else lines.push({ sku: p.sku, qty: unitOf(p) === 'kg' ? '' : '1' }); draw(); return { ok: true, text: p.name }; });
   };
   draw();
-  return { draw: draw, get: () => lines.filter(l => num(l.qty) > 0).map(l => ({ sku: l.sku, qty: num(l.qty), cost: num(l.cost) || '' })) };
+  return { draw: draw, get: () => lines.filter(l => num(l.qty) > 0).map(l => ({ sku: l.sku, qty: num(l.qty), cost: num(l.cost) || '', batch: l.batch || '' })) };
+}
+/** v18.86: Stock → Batches – the batch each store is using now for every loose item (oldest first). Managers / owner change it. */
+async function stockBatches() {
+  const B0 = SK.boot, locs = B0.locs.length ? B0.locs : [B0.central];
+  const loc = SK.btLoc && locs.indexOf(SK.btLoc) >= 0 ? SK.btLoc : (locs.indexOf(B0.central) >= 0 ? B0.central : locs[0]);
+  $('#sk_b').innerHTML = '<div class="card"><h3>🏷 Batches</h3><div class="small mute">The batch no. printed on the pouch stickers comes from here. Each delivery\'s batch is typed in Stock in / Invoices; transfers carry it to the stores; the oldest batch is used first. Best before = packing day, 6 months after the batch month.</div>' +
+    '<div class="grid2" style="margin-top:10px">' + fld('Store', '<select class="i" id="bt_l">' + locs.map(l => '<option' + (l === loc ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>') + fld('Search', '<input class="i" id="bt_q" placeholder="product">') + '</div>' +
+    '<div id="bt_list" style="margin-top:10px"><div class="mute small">Loading…</div></div></div><div style="height:80px"></div>';
+  $('#bt_l').onchange = () => { SK.btLoc = $('#bt_l').value; stockBatches(); };
+  const r = await call('batchList', { loc: loc }).catch(e => { $('#bt_list').innerHTML = '<div class="warnbox bad">' + esc(e.message) + '</div>'; return null; }); if (!r) return;
+  const pk = new Date();
+  const row = x => { const c = bbCheck(x.batch, pk);
+    return '<div class="row" style="flex-wrap:nowrap;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)" data-s="' + esc(x.sku) + '"><div class="grow"><b class="small">' + esc(x.name.replace(/^Nutvique\s+/i, '')) + '</b><div class="tiny mute">In stock ' + qfmt(x.have) + ' kg' + (x.batches.length > 1 ? ' · batches here: ' + x.batches.map(esc).join(', ') : '') + '</div></div>' +
+      '<div style="text-align:right"><b>' + esc(x.batch || '–') + '</b><div class="tiny ' + (c.err ? 'neg' : 'mute') + '">' + (c.err ? (x.batch ? 'expired / check' : 'not set') : 'BB ' + pouchFmt(c.bb)) + '</div></div>' +
+      (r.canEdit ? '<button class="btn sm ghost" data-e="' + esc(x.sku) + '">Change</button>' : '') + '</div>'; };
+  const draw = () => { const q = $('#bt_q').value.trim().toLowerCase(); const list = r.items.filter(x => !q || x.name.toLowerCase().indexOf(q) >= 0);
+    $('#bt_list').innerHTML = list.length ? list.map(row).join('') : '<div class="mute small">Nothing found.</div>';
+    $$('[data-e]', $('#bt_list')).forEach(b => b.onclick = async () => {
+      const x = r.items.find(i => i.sku === b.dataset.e); const v = prompt('New batch no. for ' + x.name + ' at ' + (LOC_SHORT[loc] || loc) + ' (MMYY, e.g. 1126)', x.batch || ''); if (v == null) return;
+      if (!batchOkC(v)) return toast('Batch no. = 4 digits, month + year, e.g. 1126', true);
+      const res = await run('Saving…', () => call('batchSet', { loc: loc, sku: x.sku, batch: v })).catch(() => null); if (!res) return;
+      Object.assign(x, res.item); delete PB[loc + '|' + x.sku]; draw(); toast(x.name.replace(/^Nutvique\s+/i, '') + ': batch ' + res.item.batch);
+    }); };
+  $('#bt_q').oninput = draw; draw();
 }
 function stockIn() {
   const B0 = SK.boot, lines = [];
@@ -1612,12 +1684,13 @@ function stockIn() {
     '<label class="chk" id="gi_tw" style="display:none"><input type="checkbox" id="gi_t" checked> Also create the transfer City Galleria → that store (the store checks what arrived)</label>' +
     '<h3 style="margin-top:12px">Products</h3><div id="gi_l"></div>' + fld('Remarks', '<input class="i" id="gi_r" placeholder="optional">') +
     '<button class="btn gold block" id="gi_go" style="margin-top:12px">Save stock in</button><div class="tiny mute" style="margin-top:6px">Tip: supplier invoices with prices are better posted in Invoices – costs and margins update too.</div></div>';
-  const ed = lineEditor($('#gi_l'), lines, { cost: can('costs') });
+  const ed = lineEditor($('#gi_l'), lines, { cost: can('costs'), batch: true });
   $('#gi_at').onchange = e => { $('#gi_tw').style.display = e.target.value === B0.central ? 'none' : 'flex'; };
   $('#gi_go').onclick = async () => {
     const d = { date: $('#gi_d').value, supplier: $('#gi_s').value.trim(), invoice: $('#gi_i').value.trim(), deliveredAt: $('#gi_at').value, makeTransfer: $('#gi_t').checked, remarks: $('#gi_r').value, lines: ed.get() };
     if (!d.supplier) return toast('Type the supplier', true);
     if (!d.lines.length) return toast('Add products with quantities', true);
+    const nb = d.lines.find(l => unitOf(S.bySku[l.sku]) === 'kg' && !batchOkC(l.batch)); if (nb) return toast((S.bySku[nb.sku] || {}).name + ': type the batch no. from the bag (MMYY, e.g. 1026)', true);   // v18.86
     const r = await run('Saving…', () => call('goodsIn', d)).catch(() => null);
     if (!r) return;
     SK.boot.transfers = r.transfers; await refresh(true);
@@ -5750,7 +5823,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = '567cffa453';
+<script>window.NV_BUILD = 'be50f24d73';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
