@@ -2531,7 +2531,7 @@ function billCalc(lines, billDisc, inter) {
   return { lines: out, totals: t };
 }
 
-function noDisc() { return false; }                     // v18.8: everyone who bills can type a discount; staff need approval for any discount
+function noDisc() { return diceOn(); }   // v18.87: at a dice event only the dice discount                     // v18.8: everyone who bills can type a discount; staff need approval for any discount
 function discNeedsOk() { return !isOwner() && !can('disc10') && !can('approve'); }
 function discLimits() { const d = (B.boot && B.boot.disc) || { self: 10, max: 25 }; return d; }
 function listsOk() {
@@ -2555,6 +2555,8 @@ function gstOf(l) { if (/^NV-GFT-/.test(l.sku || '') && B.lines.some(x => x !== 
 function calcNow() {
   if (B.comp && B.comp.on) return billCalc(B.lines.map(l => ({ qty: lineQty(l), rate: l.rate, discPct: 100, gst: gstOf(l) })), 0, interState());
   if (B.billPct && !B.coupon) B.billDisc = Math.round(billBase() * num(B.billPct)) / 100;
+  if (diceOn()) { B.coupon = null; if (!B.dice) B.billDisc = 0; }
+  if (B.dice && diceOn()) return billCalc(B.lines.map(l => ({ qty: lineQty(l), rate: l.rate, discPct: B.dice.pct, gst: gstOf(l) })), 0, interState());   // v18.87 dice
   const ls = B.lines.map(l => ({ qty: lineQty(l), rate: xmasRate(l), discPct: l.deal ? dealPct(l) : xmasOk(l) ? (xmasKind(l.sku) === 'honey' ? 50 : 100) : (B.coupon || l.xmas ? 0 : l.discPct), gst: gstOf(l) }));
   if (B.coupon) { const g = billCalc(ls, 0, interState()).totals.gross; return billCalc(ls, g >= B.coupon.min ? Math.round(g * B.coupon.pct) / 100 : 0, interState()); }
   const rx = billCalc(ls, B.billDisc, interState()); rx.totals.xmas = xmasDisc(); rx.totals.deal = dealDisc(); return rx;
@@ -2592,6 +2594,7 @@ function drawCust() {
   if ($('#b_ref')) { $('#b_ref').oninput = e => { B.refBy = e.target.value.trim(); }; $('#b_refc').onclick = () => custLookup(true); $('#b_ref').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); custLookup(true); } }; }
   $$('[data-cp]', box).forEach(b => b.onclick = () => {
     const cp = c.coupons.find(x => x.code === b.dataset.cp);
+    if (diceOn()) return toast('At this event only the 🎲 dice discount runs', true);
     if (B.coupon && B.coupon.code === cp.code) B.coupon = null;
     else { B.coupon = cp; B.billDisc = 0; B.billPct = ''; B.lines.forEach(l => l.discPct = ''); }
     drawBill();
@@ -2664,7 +2667,7 @@ function drawBill() {
         : '<div class="warnbox" style="margin:0">No event is open. ' + (can('events') ? 'Add the event with the button below – it shows for every employee at once.' : 'Ask the owner to add the event.') + '</div>') +
       (can('events') ? '<button class="btn sm" id="b_addev" style="margin-top:8px">+ Add event</button>' : '') + '</div>' : '') +
     '<div class="bwrap"><div>' +
-    duesBar() + heldBar() +
+    duesBar() + heldBar() + (diceOn() ? diceBox() : '') +
     (xmasOn() ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="tiny mute">🎄 Combos:</span>' + XM_COMBOS.map((c, k) => '<button class="btn sm ghost" onclick="addCombo(' + k + ')">' + c[0] + '</button>').join('') + '</div>' +
       '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="tiny mute">🎄 Snack deals:</span>' + Object.keys(XM_DEALS).map(k => '<button class="btn sm ghost" onclick="addDeal(\'' + k + '\')">' + esc(XM_DEALS[k].name) + ' ₹' + XM_DEALS[k].price + '</button>').join('') + '</div>' : '') +
     '<div class="bsrch"><input id="bq" type="search" placeholder="Type item name, SKU or scan barcode…" autocomplete="off" value="' + esc(B.search) + '"><div id="bres"></div></div>' +
@@ -2723,7 +2726,7 @@ function totHtml(t) {
   const inter = interState();
   return '<div><span>Items total (incl. GST)</span><span>₹' + money(t.gross) + '</span></div>' +
     (B.coupon && !t.disc ? '<div class="neg"><span>Coupon needs a bill of ₹' + B.coupon.min + '+</span><span></span></div>' : '') +
-    (t.disc ? '<div><span>' + (B.coupon ? 'Coupon ' + esc(B.coupon.code) : 'Discount') + ' (' + (t.gross ? Math.round(t.disc / t.gross * 1000) / 10 : 0) + '%)</span><span>− ₹' + money(t.disc) + '</span></div>' : '') +
+    (t.disc ? '<div><span>' + (B.dice && diceOn() ? '🎲 Dice ' + B.dice.a + ' + ' + B.dice.b : B.coupon ? 'Coupon ' + esc(B.coupon.code) : 'Discount') + ' (' + (t.gross ? Math.round(t.disc / t.gross * 1000) / 10 : 0) + '%)</span><span>− ₹' + money(t.disc) + '</span></div>' : '') +
     (t.xmas ? '<div class="tiny"><span>🎄 incl. Christmas offer</span><span>− ₹' + money(t.xmas) + '</span></div>' : '') +
     (t.deal ? '<div class="tiny"><span>🎄 incl. snack deal savings</span><span>− ₹' + money(t.deal) + '</span></div>' : '') +
     '<div class="mute"><span>Taxable value</span><span>₹' + money(t.taxable) + '</span></div>' +
@@ -2889,7 +2892,44 @@ function drawRes() {
 }
 // v18.77 Christmas offer (1–31 Dec 2026) + ready-to-order combos – the server checks everything again
 const XM_HONEY = ['EXT-ORGANICYELLOWB', 'EXT-ORGANICYELLOWH', 'EXT-ORGANICYELLOWJ', 'EXT-ORGANICYELLOWL-2', 'EXT-ORGANICYELLOWL', 'EXT-ORGANICYELLOWV'], XM_FD = ['EXT-8901000100085', 'EXT-FREEZEDRIEDBLA', 'EXT-8901000100108', 'EXT-8901000100054', 'EXT-8901000100078', 'EXT-8901000100047', 'EXT-8901000100139'];
-function xmasOn() { const t = new Date(), s = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); return s >= '2026-12-01' && s <= '2026-12-31'; }
+/* ───── v18.87 🎲 dice discount at events (owner 27 Dec 2026): 2 dice → total 2–12 = % off the whole bill, ₹799+, photo required; all other offers off ───── */
+function diceOn() { return typeof B !== 'undefined' && B.loc === 'Event' && !!B.boot && String((B.boot.setup || {})['Dice discount at events'] || '') === 'On'; }
+function diceMin() { return num((B.boot && B.boot.setup || {})['Dice discount: minimum bill ₹']) || 799; }
+function diceCan() { if (!S.user) return false; if (S.user.role === 'Owner' || S.user.role === 'Manager') return true; const n = String(S.user.name || '').trim().toLowerCase(); return String((B.boot && B.boot.setup || {})['Dice discount: staff'] || '').split(/[,;\n]+/).some(x => x.trim().toLowerCase() === n); }
+function diceGross() { return Math.round(B.lines.reduce((a, l) => a + Math.round(lineQty(l) * num(l.rate) * 100) / 100, 0) * 100) / 100; }
+function diceBox() {
+  const g = diceGross(), min = diceMin(), d = B.dice;
+  if (d) return '<div class="warnbox" style="margin:0 0 8px;background:#eef7ee;border-color:#9bc59b"><div class="row" style="flex-wrap:nowrap;gap:8px"><div class="grow"><b>🎲 Dice ' + d.a + ' + ' + d.b + ' = ' + d.pct + '% off the whole bill</b><div class="tiny">Photo of the dice ✓' + (g < min ? ' · <span class="neg">bill must be ₹' + min + '+ (now ₹' + money(g) + ')</span>' : '') + '</div></div>' +
+    '<button class="btn sm ghost" onclick="diceSheet()">Change</button><button class="btn sm ghost" onclick="B.dice=null;drawBill()">×</button></div></div>';
+  return '<div class="warnbox" style="margin:0 0 8px"><div class="row" style="flex-wrap:nowrap;gap:8px"><div class="grow"><b>🎲 Roll the dice offer</b><div class="tiny">Bill of ₹' + min + '+ → the customer rolls 2 dice → total = % off (2–12%). Only offer at this event.' + (g < min ? ' Now ₹' + money(g) + '.' : '') + '</div></div>' +
+    (diceCan() ? '<button class="btn sm gold" onclick="diceSheet()"' + (g < min || !B.lines.length ? ' disabled' : '') + '>🎲 Dice discount</button>' : '<span class="tiny mute">Faisal / Mohit Babu / manager gives it</span>') + '</div></div>';
+}
+function diceSheet() {
+  if (!diceCan()) return toast('Only Faisal, Mohit Babu or a manager can give the dice discount', true);
+  if (diceGross() < diceMin()) return toast('The dice discount needs a bill of ₹' + diceMin() + ' or more', true);
+  const st = { a: B.dice ? B.dice.a : 0, b: B.dice ? B.dice.b : 0, photo: B.dice ? B.dice.photo : '', mime: B.dice ? B.dice.mime : '', img: B.dice ? B.dice.img : '' };
+  const m = modal('🎲 Dice discount', '<div class="small">1. Take a photo of the two dice showing their numbers (required).</div>' +
+    '<label class="btn block ghost" style="margin-top:6px">📷 ' + (st.photo ? 'Retake photo' : 'Take photo of the dice') + '<input type="file" accept="image/*" capture="environment" id="dc_f" style="display:none"></label><div id="dc_pv" style="text-align:center;margin-top:6px"></div>' +
+    '<div class="small" style="margin-top:10px">2. Tap the number on each die.</div>' +
+    [['a', 'Die 1'], ['b', 'Die 2']].map(([k, t]) => '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:nowrap"><span class="small" style="width:46px">' + t + '</span>' + [1, 2, 3, 4, 5, 6].map(n => '<button class="btn sm ghost" data-d="' + k + n + '" style="min-width:40px;font-size:18px">' + n + '</button>').join('') + '</div>').join('') +
+    '<div id="dc_r" style="margin-top:10px;font-weight:700"></div><button class="btn gold block" id="dc_ok" style="margin-top:10px">Apply discount</button>', { sticky: true });
+  const draw = () => {
+    $$('[data-d]', m).forEach(b => { const k = b.dataset.d[0], n = +b.dataset.d[1]; b.className = 'btn sm ' + (st[k] === n ? 'gold' : 'ghost'); });
+    $('#dc_pv', m).innerHTML = st.img ? '<img src="' + st.img + '" style="max-width:100%;max-height:200px;border-radius:8px">' : '';
+    $('#dc_r', m).textContent = st.a && st.b ? st.a + ' + ' + st.b + ' = ' + (st.a + st.b) + '% off → saves ₹' + money(Math.round(diceGross() * (st.a + st.b)) / 100) : '';
+  };
+  $$('[data-d]', m).forEach(b => b.onclick = () => { st[b.dataset.d[0]] = +b.dataset.d[1]; draw(); });
+  $('#dc_f', m).onchange = e => { const f = e.target.files[0]; if (!f) return; const fr = new FileReader(); fr.onload = () => { const im = new Image(); im.onload = () => { const s = Math.min(1, 1100 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * s); cv.height = Math.round(im.height * s); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); st.img = cv.toDataURL('image/jpeg', 0.72); st.photo = st.img.split(',')[1]; st.mime = 'image/jpeg'; draw(); }; im.src = fr.result; }; fr.readAsDataURL(f); };
+  $('#dc_ok', m).onclick = () => {
+    if (!st.photo) return toast('Take a photo of the dice first', true);
+    if (!st.a || !st.b) return toast('Tap the number on both dice', true);
+    B.dice = { a: st.a, b: st.b, pct: st.a + st.b, photo: st.photo, mime: st.mime, img: st.img };
+    B.billDisc = 0; B.billPct = ''; B.coupon = null; B.lines.forEach(l => { l.discPct = ''; l.agreed = ''; }); B.approval = null;
+    m.close(); drawBill();
+  };
+  draw();
+}
+function xmasOn() { if (typeof diceOn === 'function' && diceOn()) return false; const t = new Date(), s = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); return s >= '2026-12-01' && s <= '2026-12-31'; }
 function xmasKind(sku) { return XM_HONEY.indexOf(sku) >= 0 ? 'honey' : XM_FD.indexOf(sku) >= 0 ? 'fruit' : ''; }
 function xmasRest(skip) { return Math.round(B.lines.reduce((a, l) => { if (l === skip) return a; const g = Math.round(lineQty(l) * num(l.rate) * 100) / 100; return a + g - Math.round(g * Math.min(Math.max(num(l.discPct), 0), 100)) / 100; }, 0) * 100) / 100; }
 function xmasOk(l) { return !!(l && l.xmas && xmasOn() && xmasKind(l.sku) && lineQty(l) === 1 && xmasRest(l) >= 1500 && !(B.comp && B.comp.on)); }
@@ -2979,7 +3019,7 @@ function heldBar() {
     '<span class="tiny"> · ' + h.lines.length + ' item' + (h.lines.length === 1 ? '' : 's') + ' · ' + ago(h.t) + '</span><i data-hx="' + h.id + '" title="Delete">×</i></button>').join('') + '</div>';
 }
 function resetBill() {
-  B.lines = []; B.cust = { name: '', phone: '', gstin: '', address: '' }; B.noDetails = false; B.biz = false; B.billDisc = 0;
+  B.lines = []; B.cust = { name: '', phone: '', gstin: '', address: '' }; B.noDetails = false; B.biz = false; B.billDisc = 0; B.dice = null;
   B.pay = { mode: 'Cash', cash: '', upi: '', card: '', other: '', got: '' }; B.short = null; B.later = null; B.upiMsg = ''; B.billPct = ''; B.cid = newCid(); B.search = ''; B.approval = null; B.coupon = null; B.refBy = ''; B.ci = null; B.comp = null; B.dlv = null; B.pouch = null; B.stk = null; B.stkBB = ''; B.bags = null;
 }
 
@@ -3152,8 +3192,10 @@ async function saveBill() {
   const comp = !!(B.comp && B.comp.on);
   if (comp && !String(B.comp.reason || '').trim()) return toast('Complimentary: type for whom / why', true);
   if (B.coupon && !c.totals.disc) return toast('The coupon needs a bill of ₹' + B.coupon.min + ' or more', true);
-  if (noDisc() && (B.billDisc || B.lines.some(l => num(l.discPct)))) return toast('Only managers can give discounts', true);
-  const di = comp ? (isOwner() || can('approve') ? { need: '' } : { need: 'approval', pct: 100 }) : discInfo(c.totals);
+  if (noDisc() && (B.billDisc || B.lines.some(l => num(l.discPct)))) return toast(diceOn() ? 'At this event only the 🎲 dice discount is allowed' : 'Only managers can give discounts', true);
+  const dice = B.dice && diceOn() && !comp ? B.dice : null;   // v18.87
+  if (dice && diceGross() < diceMin()) return toast('The 🎲 dice discount needs a bill of ₹' + diceMin() + ' or more – add items or remove the dice discount', true);
+  const di = comp ? (isOwner() || can('approve') ? { need: '' } : { need: 'approval', pct: 100 }) : dice ? { need: '' } : discInfo(c.totals);
   if (di.need === 'max') return toast('The maximum discount is ' + discLimits().max + '%', true);
   if (di.need === 'approval') {
     const a = B.approval;
@@ -3177,7 +3219,8 @@ async function saveBill() {
     delivery: B.dlv && B.dlv.on ? { porter: num(B.dlv.porter) || 0, from: B.dlv.from || 'Cash', ref: B.dlv.ref || '' } : null,
     bags: B.bags ? { Small: num(B.bags.Small), Medium: num(B.bags.Medium), Large: num(B.bags.Large) } : null,
     pouches: B.pouch ? POUCH_SIZES.reduce((o, s) => { if (num(B.pouch[s[1]]) > 0) o[s[1]] = Math.round(num(B.pouch[s[1]])); return o; }, {}) : null,
-    stickers: B.dlv && B.dlv.on && B.stk && B.stk === pouchSig() ? { n: pouchSplit(B.lines).length } : null };
+    stickers: B.dlv && B.dlv.on && B.stk && B.stk === pouchSig() ? { n: pouchSplit(B.lines).length } : null,
+    dice: dice ? { a: dice.a, b: dice.b, photo: dice.photo, mime: dice.mime } : null };
   if (B.dlv && B.dlv.on && pouchSplit(B.lines).length) {      // v18.76 owner: delivery bills – sticker for every loose item + pouches recorded
     const nd = pouchSplit(B.lines).filter(it => !pouchHas(S.bySku[it.sku]));
     if (nd.length) return toast('No label details yet for ' + nd.map(it => it.name).join(', ') + ' – ask the owner. It cannot be sent in a delivery order.', true);
@@ -4609,7 +4652,7 @@ function billCanvas(b, mm) {
   });
   rule(2);
   lr('Total (incl. GST)', money(t.gross), 20);
-  if (t.disc) lr('Discount', '- ' + money(t.disc), 20);
+  if (t.disc) lr(b.dice ? 'Dice ' + b.dice.a + '+' + b.dice.b + ' = ' + b.dice.pct + '% off' : 'Discount', '- ' + money(t.disc), 20);
   lr('Taxable value', money(t.taxable), 20);
   if (b.inter) lr('IGST', money(t.igst), 20); else Object.keys(t.rates).forEach(r => { lr('CGST @' + (r / 2) + '%', money(t.rates[r].cgst), 20); lr('SGST @' + (r / 2) + '%', money(t.rates[r].sgst), 20); });
   if (b.delivery && b.delivery.free) lr('Delivery', 'FREE', 20, true);
@@ -5823,7 +5866,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = 'be50f24d73';
+<script>window.NV_BUILD = '3bdf314e81';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
