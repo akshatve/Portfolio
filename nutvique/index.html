@@ -2531,6 +2531,8 @@ function billCalc(lines, billDisc, inter) {
   return { lines: out, totals: t };
 }
 
+/** v18.88: event bills use the stock of the store in Bill Setup "Event stock from" (Gulshan). */
+function stkLoc() { return B.loc === 'Event' ? String((B.boot && B.boot.setup || {})['Event stock from'] || 'Gulshan One29 Mall') : B.loc; }
 function noDisc() { return diceOn(); }   // v18.87: at a dice event only the dice discount                     // v18.8: everyone who bills can type a discount; staff need approval for any discount
 function discNeedsOk() { return !isOwner() && !can('disc10') && !can('approve'); }
 function discLimits() { const d = (B.boot && B.boot.disc) || { self: 10, max: 25 }; return d; }
@@ -2742,7 +2744,7 @@ function canSaveNew() { return isOwner() || ((S.user || {}).role === 'Manager' &
 function mrpX() { return Number((S.settings || {}).mrpX) || 1.25; }
 function lineCard(l, i, c) {
   const p = l.sku ? S.bySku[l.sku] : null;
-  const have = l.sku && !/^NV-HMP-/.test(l.sku) ? ((stockOf(l.sku).q || {})[B.loc] || 0) : null;
+  const have = l.sku && !/^NV-HMP-/.test(l.sku) ? ((stockOf(l.sku).q || {})[stkLoc()] || 0) : null;
   let h = '<div class="bl" data-i="' + i + '"><div class="t"><b>' + (l.sku ? esc(l.name) : '<input class="i" data-f="name" placeholder="Item name" value="' + esc(l.name) + '">') + '</b><button class="btn sm ghost" data-del="' + i + '" aria-label="Remove">×</button></div>';
   if (!l.sku) h += '<div class="grid3" style="margin-top:6px"><div><label class="f">Rate ₹ incl. GST</label><input class="i num" data-f="rate" inputmode="decimal" value="' + (l.rate || '') + '"></div>' +
     '<div><label class="f">HSN</label><input class="i" data-f="hsn" inputmode="numeric" value="' + esc(l.hsn || '') + '"></div><div><label class="f">GST %</label><input class="i num" data-f="gst" inputmode="decimal" value="' + (l.gst || '') + '"></div></div>' +
@@ -2886,7 +2888,7 @@ function drawRes() {
   if (!q) { box.innerHTML = ''; return; }
   const list = resList(q);
   box.innerHTML = '<div class="bres">' + (list.length ? list.map(p => '<div class="li" data-sku="' + esc(p.sku) + '"><div class="grow"><b>' + esc(p.name) + '</b><div class="tiny mute">' + esc(p.sku) +
-    (B.loc ? ' · here ' + qfmt(((stockOf(p.sku).q || {})[B.loc]) || 0) + ' ' + unitOf(p) : '') + '</div></div><div class="nowrap"><b>₹' + money(priceAt(p)) + '</b><span class="tiny mute">/' + unitOf(p) + '</span></div></div>').join('')
+    (B.loc ? ' · here ' + qfmt(((stockOf(p.sku).q || {})[stkLoc()]) || 0) + ' ' + unitOf(p) : '') + '</div></div><div class="nowrap"><b>₹' + money(priceAt(p)) + '</b><span class="tiny mute">/' + unitOf(p) + '</span></div></div>').join('')
     : '<div class="empty small">No product matches “' + esc(q) + '”.</div>') + '</div>';
   $$('.li', box).forEach(li => li.onmousedown = e => { e.preventDefault(); addItem(li.dataset.sku); });
 }
@@ -5866,7 +5868,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = '3bdf314e81';
+<script>window.NV_BUILD = 'f3ed12a818';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
