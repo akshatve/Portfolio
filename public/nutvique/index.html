@@ -2533,7 +2533,7 @@ function billCalc(lines, billDisc, inter) {
 
 /** v18.88: event bills use the stock of the store in Bill Setup "Event stock from" (Gulshan). */
 function stkLoc() { return B.loc === 'Event' ? String((B.boot && B.boot.setup || {})['Event stock from'] || 'Gulshan One29 Mall') : B.loc; }
-function noDisc() { return diceOn(); }   // v18.87: at a dice event only the dice discount                     // v18.8: everyone who bills can type a discount; staff need approval for any discount
+function noDisc() { return diceOn() && !!B.dice; }   /* v18.89: normal discount / agreed price allowed at dice events on bills without a dice roll */    // v18.87: at a dice event only the dice discount                     // v18.8: everyone who bills can type a discount; staff need approval for any discount
 function discNeedsOk() { return !isOwner() && !can('disc10') && !can('approve'); }
 function discLimits() { const d = (B.boot && B.boot.disc) || { self: 10, max: 25 }; return d; }
 function listsOk() {
@@ -2557,7 +2557,7 @@ function gstOf(l) { if (/^NV-GFT-/.test(l.sku || '') && B.lines.some(x => x !== 
 function calcNow() {
   if (B.comp && B.comp.on) return billCalc(B.lines.map(l => ({ qty: lineQty(l), rate: l.rate, discPct: 100, gst: gstOf(l) })), 0, interState());
   if (B.billPct && !B.coupon) B.billDisc = Math.round(billBase() * num(B.billPct)) / 100;
-  if (diceOn()) { B.coupon = null; if (!B.dice) B.billDisc = 0; }
+  if (diceOn() && B.dice) B.coupon = null;   // v18.89
   if (B.dice && diceOn()) return billCalc(B.lines.map(l => ({ qty: lineQty(l), rate: l.rate, discPct: B.dice.pct, gst: gstOf(l) })), 0, interState());   // v18.87 dice
   const ls = B.lines.map(l => ({ qty: lineQty(l), rate: xmasRate(l), discPct: l.deal ? dealPct(l) : xmasOk(l) ? (xmasKind(l.sku) === 'honey' ? 50 : 100) : (B.coupon || l.xmas ? 0 : l.discPct), gst: gstOf(l) }));
   if (B.coupon) { const g = billCalc(ls, 0, interState()).totals.gross; return billCalc(ls, g >= B.coupon.min ? Math.round(g * B.coupon.pct) / 100 : 0, interState()); }
@@ -2903,7 +2903,7 @@ function diceBox() {
   const g = diceGross(), min = diceMin(), d = B.dice;
   if (d) return '<div class="warnbox" style="margin:0 0 8px;background:#eef7ee;border-color:#9bc59b"><div class="row" style="flex-wrap:nowrap;gap:8px"><div class="grow"><b>🎲 Dice ' + d.a + ' + ' + d.b + ' = ' + d.pct + '% off the whole bill</b><div class="tiny">Photo of the dice ✓' + (g < min ? ' · <span class="neg">bill must be ₹' + min + '+ (now ₹' + money(g) + ')</span>' : '') + '</div></div>' +
     '<button class="btn sm ghost" onclick="diceSheet()">Change</button><button class="btn sm ghost" onclick="B.dice=null;drawBill()">×</button></div></div>';
-  return '<div class="warnbox" style="margin:0 0 8px"><div class="row" style="flex-wrap:nowrap;gap:8px"><div class="grow"><b>🎲 Roll the dice offer</b><div class="tiny">Bill of ₹' + min + '+ → the customer rolls 2 dice → total = % off (2–12%). Only offer at this event.' + (g < min ? ' Now ₹' + money(g) + '.' : '') + '</div></div>' +
+  return '<div class="warnbox" style="margin:0 0 8px"><div class="row" style="flex-wrap:nowrap;gap:8px"><div class="grow"><b>🎲 Roll the dice offer</b><div class="tiny">Bill of ₹' + min + '+ → the customer rolls 2 dice → total = % off (2–12%). Or give a normal discount instead (not both).' + (g < min ? ' Now ₹' + money(g) + '.' : '') + '</div></div>' +
     (diceCan() ? '<button class="btn sm gold" onclick="diceSheet()"' + (g < min || !B.lines.length ? ' disabled' : '') + '>🎲 Dice discount</button>' : '<span class="tiny mute">Faisal / Mohit Babu / manager gives it</span>') + '</div></div>';
 }
 function diceSheet() {
@@ -5868,7 +5868,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = 'f3ed12a818';
+<script>window.NV_BUILD = 'abb903a058';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
