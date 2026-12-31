@@ -2560,8 +2560,13 @@ function calcNow() {
   if (diceOn() && B.dice) B.coupon = null;   // v18.89
   if (B.dice && diceOn()) return billCalc(B.lines.map(l => ({ qty: lineQty(l), rate: l.rate, discPct: B.dice.pct, gst: gstOf(l) })), 0, interState());   // v18.87 dice
   const ls = B.lines.map(l => ({ qty: lineQty(l), rate: xmasRate(l), discPct: l.deal ? dealPct(l) : xmasOk(l) ? (xmasKind(l.sku) === 'honey' ? 50 : 100) : (B.coupon || l.xmas ? 0 : l.discPct), gst: gstOf(l) }));
-  if (B.coupon) { const g = billCalc(ls, 0, interState()).totals.gross; return billCalc(ls, g >= B.coupon.min ? Math.round(g * B.coupon.pct) / 100 : 0, interState()); }
-  const rx = billCalc(ls, B.billDisc, interState()); rx.totals.xmas = xmasDisc(); rx.totals.deal = dealDisc(); return rx;
+  let bd = B.billDisc;
+  if (B.coupon) { const g = billCalc(ls, 0, interState()).totals.gross; bd = g >= B.coupon.min ? Math.round(g * B.coupon.pct) / 100 : 0; }
+  let rx = billCalc(ls, bd, interState());
+  B.cardBase = rx.totals.amount;   // v18.90 🎴 Tap the Card: % of the bill after all the other offers
+  if (B.card && cardOn() && rx.totals.amount >= cardMin() - 0.004) { const cd = Math.round(rx.totals.amount * B.card.pct) / 100; rx = billCalc(ls, bd + cd, interState()); rx.totals.card = cd; }
+  if (!B.coupon) { rx.totals.xmas = xmasDisc(); rx.totals.deal = dealDisc(); }
+  return rx;
 }
 /* ───── customer: referral code, referred-by, coupons ───── */
 let custT = null;
@@ -2670,8 +2675,8 @@ function drawBill() {
       (can('events') ? '<button class="btn sm" id="b_addev" style="margin-top:8px">+ Add event</button>' : '') + '</div>' : '') +
     '<div class="bwrap"><div>' +
     duesBar() + heldBar() + (diceOn() ? diceBox() : '') +
-    (xmasOn() ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="tiny mute">🎄 Combos:</span>' + XM_COMBOS.map((c, k) => '<button class="btn sm ghost" onclick="addCombo(' + k + ')">' + c[0] + '</button>').join('') + '</div>' +
-      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="tiny mute">🎄 Snack deals:</span>' + Object.keys(XM_DEALS).map(k => '<button class="btn sm ghost" onclick="addDeal(\'' + k + '\')">' + esc(XM_DEALS[k].name) + ' ₹' + XM_DEALS[k].price + '</button>').join('') + '</div>' : '') +
+    (xmasOn() ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="tiny mute">' + xmE() + ' Combos:</span>' + XM_COMBOS.map((c, k) => '<button class="btn sm ghost" onclick="addCombo(' + k + ')">' + c[0] + '</button>').join('') + '</div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="tiny mute">' + xmE() + ' Snack deals:</span>' + Object.keys(XM_DEALS).map(k => '<button class="btn sm ghost" onclick="addDeal(\'' + k + '\')">' + esc(XM_DEALS[k].name) + ' ₹' + XM_DEALS[k].price + '</button>').join('') + '</div>' : '') +
     '<div class="bsrch"><input id="bq" type="search" placeholder="Type item name, SKU or scan barcode…" autocomplete="off" value="' + esc(B.search) + '"><div id="bres"></div></div>' +
     '<div id="blines">' + (B.lines.length ? B.lines.map((l, i) => lineCard(l, i, c.lines[i])).join('') : '<div class="empty small">No items yet. Search above' + (IN_APP ? ', tap 📷 to scan barcodes' : '') + (can('otherItem') ? ', or <a href="#" id="b_oth0">add an item that is not in the list</a>.' : '.') + '</div>') + '</div>' +
     (B.lines.length && can('otherItem') ? '<div style="margin-top:8px"><button class="btn sm ghost" id="b_oth">+ Item not in the list</button></div>' : '') +
@@ -2714,7 +2719,7 @@ function drawBill() {
   else if (window.innerWidth > 900) $('#bq').focus();
 }
 function discInfo(t) {
-  if (t.xmas || t.deal) t = Object.assign({}, t, { disc: Math.max(0, Math.round((t.disc - (t.xmas || 0) - (t.deal || 0)) * 100) / 100) });   // v18.81 deals need no approval   // v18.77 the Christmas offer needs no approval
+  if (t.xmas || t.deal || t.card) t = Object.assign({}, t, { disc: Math.max(0, Math.round((t.disc - (t.xmas || 0) - (t.deal || 0) - (t.card || 0)) * 100) / 100) });   // v18.90 Tap the Card needs no approval   // v18.81 deals need no approval   // v18.77 the Christmas offer needs no approval
   const pct = t.gross ? Math.round(t.disc / t.gross * 10000) / 100 : 0, L = discLimits();
   if (!(t.disc > 0) || B.coupon) return { pct: 0, need: '' };
   if (isOwner()) return { pct: pct, need: '' };
@@ -2729,13 +2734,14 @@ function totHtml(t) {
   return '<div><span>Items total (incl. GST)</span><span>₹' + money(t.gross) + '</span></div>' +
     (B.coupon && !t.disc ? '<div class="neg"><span>Coupon needs a bill of ₹' + B.coupon.min + '+</span><span></span></div>' : '') +
     (t.disc ? '<div><span>' + (B.dice && diceOn() ? '🎲 Dice ' + B.dice.a + ' + ' + B.dice.b : B.coupon ? 'Coupon ' + esc(B.coupon.code) : 'Discount') + ' (' + (t.gross ? Math.round(t.disc / t.gross * 1000) / 10 : 0) + '%)</span><span>− ₹' + money(t.disc) + '</span></div>' : '') +
-    (t.xmas ? '<div class="tiny"><span>🎄 incl. Christmas offer</span><span>− ₹' + money(t.xmas) + '</span></div>' : '') +
-    (t.deal ? '<div class="tiny"><span>🎄 incl. snack deal savings</span><span>− ₹' + money(t.deal) + '</span></div>' : '') +
+    (t.xmas ? '<div class="tiny"><span>' + xmE() + ' incl. ' + xmName() + '</span><span>− ₹' + money(t.xmas) + '</span></div>' : '') +
+    (t.deal ? '<div class="tiny"><span>' + xmE() + ' incl. snack deal savings</span><span>− ₹' + money(t.deal) + '</span></div>' : '') +
+    (t.card ? '<div class="tiny"><span>🎴 incl. Tap the Card ' + B.card.pct + '%</span><span>− ₹' + money(t.card) + '</span></div>' : '') +
     '<div class="mute"><span>Taxable value</span><span>₹' + money(t.taxable) + '</span></div>' +
     (inter ? '<div class="mute"><span>IGST</span><span>₹' + money(t.igst) + '</span></div>' : '<div class="mute"><span>CGST + SGST</span><span>₹' + money(t.cgst) + ' + ₹' + money(t.sgst) + '</span></div>') +
     (t.roundOff ? '<div class="mute"><span>Round off</span><span>' + (t.roundOff > 0 ? '+' : '−') + ' ₹' + money(Math.abs(t.roundOff)) + '</span></div>' : '') +
     (B.dlv && B.dlv.on ? '<div><span>🚚 Delivery</span><span><b>FREE</b></span></div>' : '') +
-    '<div class="g"><span>To pay</span><span>₹' + money(t.total) + '</span></div>' +
+    '<div class="g"><span>To pay</span><span>₹' + money(t.total) + '</span></div>' + cardBox(t) +
     (luckyOn() && t.total >= luckyR().min ? '<div class="tiny" style="margin-top:6px">🍀 ' + (B.cust.phone && !B.noDetails ? 'Lucky draw after saving – the customer picks a card.' : '<span class="neg">Add the customer\'s mobile so they can play the lucky draw.</span>') + '</div>' : '');
 }
 function worthTxt(l) { const g = Math.round(lineQty(l) * 1000), amt = Math.round(lineQty(l) * num(l.rate) * 100) / 100; return '→ weigh <b>' + (g >= 1000 ? (g / 1000).toFixed(3).replace(/\.?0+$/, '') + ' kg' : g + ' g') + '</b> (₹' + money(amt) + ')'; }
@@ -2762,10 +2768,10 @@ function lineCard(l, i, c) {
   if (l.unit === 'kg' && num(l.rate) > 0) h += '<div class="agr"><label>Weigh for ₹</label><input class="i" data-f="worth" inputmode="decimal" placeholder="e.g. 500" value="' + esc(l.worth || '') + '"><span class="wth">' + (num(l.worth) > 0 ? worthTxt(l) : 'worth – weight fills in') + '</span></div>';
   if (!noDisc() && !B.coupon && !l.xmas && !l.deal && num(l.rate) > 0) h += '<div class="agr"><label>Agreed price ₹</label><input class="i" data-f="agreed" inputmode="decimal" placeholder="agreed price" value="' + esc(l.agreed || '') + '"><span class="agp">' + (num(l.discPct) ? r2c(num(l.discPct)) + '% off' : '') + '</span></div>';
   if (l.deal) { const dfn = XM_DEALS[l.deal.split(':')[0]] || {}, ok = dealCheck(l.deal, B.lines.filter(x => x.deal === l.deal));
-    h += '<div class="tiny" style="margin-top:6px;background:#fde8ec;padding:6px 8px;border-radius:8px">🎄 <b>' + esc(dfn.name || 'Deal') + '</b> – ₹' + (dfn.price || '') + ' for the set' + (ok ? '' : ' · <span class="neg">weights changed – put back the deal grams, or tap × to remove the whole deal</span>') + '</div>'; }
+    h += '<div class="tiny" style="margin-top:6px;background:#fde8ec;padding:6px 8px;border-radius:8px">' + xmE() + ' <b>' + esc(dfn.name || 'Deal') + '</b> – ₹' + (dfn.price || '') + ' for the set' + (ok ? '' : ' · <span class="neg">weights changed – put back the deal grams, or tap × to remove the whole deal</span>') + '</div>'; }
   if (l.sku && xmasKind(l.sku) && xmasOn() && !(B.comp && B.comp.on)) { const k = xmasKind(l.sku), xr = xmasRest(l);
-    h += '<div class="tiny" style="margin-top:6px;background:#fde8ec;padding:6px 8px;border-radius:8px">🎄 ' + (l.xmas ? (xmasOk(l) ? '<b>Christmas offer applied – ' + (k === 'honey' ? '50% off MRP: ₹' + money(xmasRate(l) / 2) : 'FREE') + '</b>' : '<span class="neg">Christmas offer needs ₹1,500 of other items (now ₹' + money(xr) + ')' + (lineQty(l) !== 1 ? ' and quantity 1' : '') + '</span>') + ' · <a href="#" data-xm="' + i + '">remove offer</a>'
-      : 'Christmas offer: ' + (k === 'honey' ? '50% off MRP' : 'free') + ' on ONE pack when the other items are ₹1,500+ · ' + (B.lines.some(x => x.xmas) ? '<span class="mute">already used on this bill</span>' : '<a href="#" data-xm="' + i + '">apply offer</a>')) + '</div>'; }
+    h += '<div class="tiny" style="margin-top:6px;background:#fde8ec;padding:6px 8px;border-radius:8px">' + xmE() + ' ' + (l.xmas ? (xmasOk(l) ? '<b>' + xmName() + ' applied – ' + (k === 'honey' ? '50% off MRP: ₹' + money(xmasRate(l) / 2) : 'FREE') + '</b>' : '<span class="neg">' + xmName() + ' needs ₹' + xmMin() + ' of other items (now ₹' + money(xr) + ')' + (lineQty(l) !== 1 ? ' and quantity 1' : '') + '</span>') + ' · <a href="#" data-xm="' + i + '">remove offer</a>'
+      : xmName() + ': ' + (k === 'honey' ? '50% off MRP' : 'free') + ' on ONE pack when the other items are ₹' + xmMin() + '+ · ' + (B.lines.some(x => x.xmas) ? '<span class="mute">already used on this bill</span>' : '<a href="#" data-xm="' + i + '">apply offer</a>')) + '</div>'; }
   if (l.sku && /^NV-HMP-/.test(l.sku)) h += '<div class="tiny" style="margin-top:6px;background:var(--warnbg);padding:6px 8px;border-radius:8px">🎁 <b>In each hamper:</b> ' + esc(partsTxt(l.parts || hamperRecipe(l.sku))) + (B.loc === 'Event' ? ' <span class="mute">(event stock is not moved)</span>' : '') + ' <a href="#" data-hp="' + i + '">change</a></div>';
   if (l.unit === 'kg') h += '<div class="qk">' + (IN_APP ? '<button data-w="' + i + '" class="sw">⚖ Scale</button>' : '') + [100, 200, 250, 500, 1000].map(g => '<button data-g="' + g + '">' + (g >= 1000 ? g / 1000 + ' kg' : g + ' g') + '</button>').join('') + '</div>';
   h += '<div class="tiny mute" style="margin-top:4px">' + (l.sku ? esc(l.sku) + ' · ' : '') + 'HSN ' + esc(l.hsn || '–') + ' · GST ' + (gstOf(l) || dfltGst()) + '%' + (gstOf(l) != l.gst ? ' (filled box)' : '') +
@@ -2931,16 +2937,20 @@ function diceSheet() {
   };
   draw();
 }
-function xmasOn() { if (typeof diceOn === 'function' && diceOn()) return false; const t = new Date(), s = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); return s >= '2026-12-01' && s <= '2026-12-31'; }
-function xmasKind(sku) { return XM_HONEY.indexOf(sku) >= 0 ? 'honey' : XM_FD.indexOf(sku) >= 0 ? 'fruit' : ''; }
+function xmasOn() { if (typeof diceOn === 'function' && diceOn()) return false; const t = new Date(), s = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); return s >= '2026-12-01' && s <= '2027-01-31'; }
+function xmNY() { const t = new Date(); return t.getFullYear() * 100 + t.getMonth() + 1 >= 202701; }   // v18.90 New Year offers (January 2027)
+function xmName() { return xmNY() ? 'New Year offer' : 'Christmas offer'; }
+function xmMin() { return xmNY() ? 1575 : 1500; }
+function xmE() { return xmNY() ? '🎆' : '🎄'; }
+function xmasKind(sku) { return XM_HONEY.indexOf(sku) >= 0 && !xmNY() ? 'honey' : XM_FD.indexOf(sku) >= 0 ? 'fruit' : ''; }
 function xmasRest(skip) { return Math.round(B.lines.reduce((a, l) => { if (l === skip) return a; const g = Math.round(lineQty(l) * num(l.rate) * 100) / 100; return a + g - Math.round(g * Math.min(Math.max(num(l.discPct), 0), 100)) / 100; }, 0) * 100) / 100; }
-function xmasOk(l) { return !!(l && l.xmas && xmasOn() && xmasKind(l.sku) && lineQty(l) === 1 && xmasRest(l) >= 1500 && !(B.comp && B.comp.on)); }
+function xmasOk(l) { return !!(l && l.xmas && xmasOn() && xmasKind(l.sku) && lineQty(l) === 1 && xmasRest(l) >= xmMin() && !(B.comp && B.comp.on)); }
 function xmasRate(l) { const p = S.bySku[l.sku] || {}; return xmasOk(l) && xmasKind(l.sku) === 'honey' && num(p.mrp) > 0 ? num(p.mrp) : l.rate; }   // v18.78: 50% off the MRP
 function xmasDisc() { const l = B.lines.find(xmasOk); return l ? Math.round(num(xmasRate(l)) * (xmasKind(l.sku) === 'honey' ? 50 : 100)) / 100 : 0; }
 function xmasToggle(i) {
   const l = B.lines[i]; if (!l) return;
   if (l.xmas) { l.xmas = false; const o = B.lines.find(x => x !== l && x.sku === l.sku && !x.xmas); if (o) { o.inQty = String(num(o.inQty) + 1); B.lines.splice(i, 1); } drawBill(); return; }
-  if (B.lines.some(x => x.xmas)) return toast('Only one Christmas offer item per bill', true);
+  if (B.lines.some(x => x.xmas)) return toast('Only one ' + xmName() + ' item per bill', true);
   const q = num(l.inQty);
   if (q > 1) { l.inQty = String(q - 1); B.lines.splice(i + 1, 0, Object.assign({}, l, { inQty: '1', xmas: true, discPct: '', agreed: '' })); }
   else { l.xmas = true; l.discPct = ''; l.agreed = ''; }
@@ -3021,7 +3031,7 @@ function heldBar() {
     '<span class="tiny"> · ' + h.lines.length + ' item' + (h.lines.length === 1 ? '' : 's') + ' · ' + ago(h.t) + '</span><i data-hx="' + h.id + '" title="Delete">×</i></button>').join('') + '</div>';
 }
 function resetBill() {
-  B.lines = []; B.cust = { name: '', phone: '', gstin: '', address: '' }; B.noDetails = false; B.biz = false; B.billDisc = 0; B.dice = null;
+  B.lines = []; B.cust = { name: '', phone: '', gstin: '', address: '' }; B.noDetails = false; B.biz = false; B.billDisc = 0; B.dice = null; B.card = null;
   B.pay = { mode: 'Cash', cash: '', upi: '', card: '', other: '', got: '' }; B.short = null; B.later = null; B.upiMsg = ''; B.billPct = ''; B.cid = newCid(); B.search = ''; B.approval = null; B.coupon = null; B.refBy = ''; B.ci = null; B.comp = null; B.dlv = null; B.pouch = null; B.stk = null; B.stkBB = ''; B.bags = null;
 }
 
@@ -3222,7 +3232,8 @@ async function saveBill() {
     bags: B.bags ? { Small: num(B.bags.Small), Medium: num(B.bags.Medium), Large: num(B.bags.Large) } : null,
     pouches: B.pouch ? POUCH_SIZES.reduce((o, s) => { if (num(B.pouch[s[1]]) > 0) o[s[1]] = Math.round(num(B.pouch[s[1]])); return o; }, {}) : null,
     stickers: B.dlv && B.dlv.on && B.stk && B.stk === pouchSig() ? { n: pouchSplit(B.lines).length } : null,
-    dice: dice ? { a: dice.a, b: dice.b, photo: dice.photo, mime: dice.mime } : null };
+    dice: dice ? { a: dice.a, b: dice.b, photo: dice.photo, mime: dice.mime } : null,
+    card: B.card && cardOn() && num(B.cardBase) >= cardMin() - 0.004 ? { id: B.card.id } : null };
   if (B.dlv && B.dlv.on && pouchSplit(B.lines).length) {      // v18.76 owner: delivery bills – sticker for every loose item + pouches recorded
     const nd = pouchSplit(B.lines).filter(it => !pouchHas(S.bySku[it.sku]));
     if (nd.length) return toast('No label details yet for ' + nd.map(it => it.name).join(', ') + ' – ask the owner. It cannot be sent in a delivery order.', true);
@@ -3237,9 +3248,10 @@ async function saveBill() {
     const plNeed = !isOwner() && !((S.user || {}).role === 'Manager' && c.totals.total <= plLim() + 0.004);
     if (plNeed && !(B.later && B.later.id && c.totals.total <= B.later.total + 1)) return askLater(c.totals.total);
   }
-  if (B.lines.some(l => l.xmas && !xmasOk(l))) return toast('Christmas offer: other items must be ₹1,500+ and the offer pack quantity 1 – or remove the offer', true);
+  if (B.lines.some(l => l.xmas && !xmasOk(l))) return toast(xmName() + ': other items must be ₹' + xmMin() + '+ and the offer pack quantity 1 – or remove the offer', true);
   if (B.dlv && B.dlv.on && c.totals.total < 799 && !isOwner()) return toast('Free delivery is only for orders of ₹799 or more', true);
   if (B.dlv && B.dlv.on && !(num(B.dlv.porter) > 0)) return toast('Free delivery: type the Porter fare exactly as shown in the Porter app', true);
+  if (B.card && cardOn() && num(B.cardBase) < cardMin() - 0.004) return toast('🎴 Tap the Card needs a bill of ₹' + cardMin() + '+ – add items back (the card stays on this bill)', true);   // v18.90
   let r;
   try { r = await run('Saving bill…', () => call('createBill', req)); } catch (e) { if (/Open in the Bill Events/.test(e.message)) refreshLists(true); if (/approv|code/i.test(e.message)) B.approval = null; refreshTotals(); return; }
   const bill = r.bill; if (r.contact) bill._contact = r.contact;
@@ -3263,10 +3275,35 @@ function waLink(b) {
   const ref = b.customer.refCode ? '\n\nYour referral code: *' + b.customer.refCode + '*\nShare it with friends – when a friend shops for ₹' + money(R.refMin).replace(/\.00$/, '') + ' or more with your code, you get a ' + R.pct + '% coupon.' : '';
   return waUrl(b.customer.phone, msg + ref);
 }
+/* ───── v18.90 🎴 Tap the Card (owner 1 Jan 2027, January only): store bill ₹999+ → BEFORE saving, the customer taps one card → 5–15% extra off (the server picks) ───── */
+function cardR() { return (B.boot && B.boot.card) || { on: false, min: 999 }; }
+function cardOn() { return !!(cardR().on && B.loc && B.loc !== 'Event' && !(B.comp && B.comp.on)); }
+function cardMin() { return num(cardR().min) || 999; }
+function cardBox(t) {
+  if (!cardOn()) return '';
+  const base = num(B.cardBase);
+  if (B.card) return '<div class="okbox" style="margin-top:8px"><b>🎴 Tap the Card: ' + B.card.pct + '% off</b>' + (base < cardMin() - 0.004 ? '<div class="tiny neg">The bill must be ₹' + cardMin() + '+ for the card (now ₹' + money(base) + ')</div>' : '<div class="tiny">extra, on top of the other offers</div>') + '</div>';
+  if (base < cardMin() - 0.004) return '<div class="tiny mute" style="margin-top:6px">🎴 Tap the Card from ₹' + cardMin() + ' (now ₹' + money(base) + ')</div>';
+  return '<div class="warnbox" style="margin-top:8px"><div class="row" style="flex-wrap:nowrap;gap:8px"><div class="grow"><b>🎴 Tap the Card</b><div class="tiny">Before payment the customer taps one card – 5% to 15% extra off.</div></div><button class="btn sm gold" onclick="cardSheet()">🎴 Tap</button></div></div>';
+}
+function cardSheet() {
+  const ph = String(B.cust.phone || '').replace(/\D/g, '').slice(-10);
+  if (B.noDetails || !/^[6-9]\d{9}$/.test(ph)) return toast('Type the customer\'s 10-digit mobile first – one card per customer', true);
+  if (num(B.cardBase) < cardMin() - 0.004) return toast('Tap the Card needs a bill of ₹' + cardMin() + ' or more', true);
+  const m = modal('🎴 Tap the Card', '<div class="small" style="text-align:center">Hand the phone to the customer – tap one card.</div><div class="ldcards" style="margin-top:12px">' + [1, 2, 3].map(i => '<button data-ct="' + i + '">?</button>').join('') + '</div><div id="ct_r" style="text-align:center;margin-top:12px"></div>');
+  $$('[data-ct]', m).forEach(b => b.onclick = async () => {
+    $$('[data-ct]', m).forEach(x => x.disabled = true); b.classList.add('pick'); b.textContent = '…';
+    let r; try { r = await call('cardTap', { phone: ph, loc: B.loc, amount: num(B.cardBase) }); } catch (e) { toast(e.message, true); $$('[data-ct]', m).forEach(x => { x.disabled = false; x.textContent = '?'; }); b.classList.remove('pick'); return; }
+    b.textContent = r.pct + '%'; B.card = { id: r.id, pct: r.pct };
+    $('#ct_r', m).innerHTML = '<div class="ldwin"><div class="tiny">🎴 Tap the Card</div><div class="ldpct">' + r.pct + '% OFF</div><div class="tiny">' + (r.again ? 'This customer already tapped a card today – same card. ' : '') + 'Applied to this bill.</div></div><button class="btn block" id="ct_ok" style="margin-top:10px">Done</button>';
+    $('#ct_ok', m).onclick = () => { m.close(); drawBill(); };
+    drawBill();
+  });
+}
 /* ───── lucky draw: store bill ₹1,000+ → customer picks one of three cards → 5% or 10% coupon for the next visit ───── */
 function luckyR() { return (B.boot && B.boot.lucky) || { min: 1000, use: 1000, days: 30 }; }
-function luckyOn() { return B.loc && B.loc !== 'Event'; }
-function luckyOk(b) { return b.status !== 'Cancelled' && b.loc !== 'Event' && b.customer.phone && b.totals.total >= luckyR().min && b.date === today(); }
+function luckyOn() { return B.loc && B.loc !== 'Event' && !cardR().on; }   // v18.90: Tap the Card replaces the lucky draw while it runs
+function luckyOk(b) { return b.status !== 'Cancelled' && b.loc !== 'Event' && b.customer.phone && b.totals.total >= luckyR().min && b.date === today() && !cardR().on; }
 function luckyWon(L) {
   return '<div class="ldwin"><div class="tiny">🍀 Lucky draw coupon</div><div class="ldpct">' + L.pct + '% OFF</div><div><b>' + esc(L.code) + '</b></div>' +
     '<div class="tiny">on the next visit · bill of ₹' + money(L.use).replace(/\.00$/, '') + '+ · valid till ' + esc(L.till.split('-').reverse().join('-')) + (L.status && L.status !== 'Active' ? ' · ' + esc(L.status) : '') + '</div></div>';
@@ -4654,7 +4691,7 @@ function billCanvas(b, mm) {
   });
   rule(2);
   lr('Total (incl. GST)', money(t.gross), 20);
-  if (t.disc) lr(b.dice ? 'Dice ' + b.dice.a + '+' + b.dice.b + ' = ' + b.dice.pct + '% off' : 'Discount', '- ' + money(t.disc), 20);
+  if (t.disc) lr(b.dice ? 'Dice ' + b.dice.a + '+' + b.dice.b + ' = ' + b.dice.pct + '% off' : b.card ? 'Discount incl. card ' + b.card.pct + '%' : 'Discount', '- ' + money(t.disc), 20);
   lr('Taxable value', money(t.taxable), 20);
   if (b.inter) lr('IGST', money(t.igst), 20); else Object.keys(t.rates).forEach(r => { lr('CGST @' + (r / 2) + '%', money(t.rates[r].cgst), 20); lr('SGST @' + (r / 2) + '%', money(t.rates[r].sgst), 20); });
   if (b.delivery && b.delivery.free) lr('Delivery', 'FREE', 20, true);
@@ -5868,7 +5905,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = 'abb903a058';
+<script>window.NV_BUILD = '6360b49feb';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
