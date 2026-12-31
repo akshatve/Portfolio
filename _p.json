@@ -1,1 +1,0 @@
-{"edits": [["    if (!d.dice && !d.comp && (lines.some(l => n_(l.discPct) > 0) || n_(d.billDisc) > 0)) throw new Error('At this event only the 🎲 dice discount is allowed – remove the other discount.');\n", "    // v18.89 (owner 31 Dec): normal discounts allowed on event bills without a dice roll\n"]]}
