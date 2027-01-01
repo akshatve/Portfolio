@@ -132,7 +132,7 @@ a{color:var(--new)}
 /* ───────────── state ───────────── */
 const S = { pin: '', token: '', user: null, role: '', products: [], bySku: {}, stock: {}, locations: [], settings: {}, categories: [], view: 'search',
   filter: 'all', q: '', drafts: 0, gs1Pending: 0, at: null, inv: null, invWarn: [], stockLoc: 'All', stockQ: '' };
-const LOC_SHORT = { 'Event': 'Event stock', 'Central Warehouse': 'CW', 'Gulshan One29 Mall': 'Gulshan', 'City Galleria – Gaur City-2': 'Galleria', 'Central Market – Sector 120': 'Sec 120' };
+const LOC_SHORT = { 'Online': 'Online', 'Event': 'Event stock', 'Central Warehouse': 'CW', 'Gulshan One29 Mall': 'Gulshan', 'City Galleria – Gaur City-2': 'Galleria', 'Central Market – Sector 120': 'Sec 120' };
 const $ = (s, el) => (el || document).querySelector(s), $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = v => { const x = Number(String(v == null ? '' : v).replace(/[₹,\s]/g, '')); return isFinite(x) ? x : 0; };
@@ -2369,6 +2369,7 @@ async function viewMore() {
       (ls.length ? ls.map(l => '<div class="row" style="margin-top:10px"><div class="grow"><b>' + esc(l) + '</b> · ' + Object.keys(sp[l]).length + ' items</div><button class="btn sm ghost" data-spv="' + esc(l) + '">View</button><button class="btn sm gold" data-spa="' + esc(l) + '">Apply to all stores</button></div>').join('') : '<div class="small" style="margin-top:8px">None at the moment.</div>') + '</div>'; }
   if (can('customers')) h += '<div class="card"><h3>Customers</h3><div class="small mute">All customers with mobile and name, bills sent on WhatsApp, pending coupons, referrals. Download to Excel.</div><button class="btn sm" id="cust" style="margin-top:10px">Open</button></div>';
   if (isOwnerUi() || can('prices')) h += '<div class="card"><h3>🎁 Hamper recipes</h3><div class="small mute">What goes into each gift hamper (box, jars, grams of each product) – taken out of stock on every hamper sale.</div><button class="btn sm" id="hrl" style="margin-top:10px">Open</button></div>';
+  if (onlCan()) h += '<div class="card"><h3>🛒 Online orders (nutvique.com)</h3><div class="small mute">Orders to send from City Galleria, and the register of everything that went out – item, weight, price, courier and profit.</div><button class="btn sm" onclick="onlineScreen()" style="margin-top:10px">Open</button></div>';
   if (S.user && can('corporate')) h += '<div class="card"><h3>🏢 Corporate orders (Tally)</h3><div class="small mute">Upload the Tally invoice PDF – the sale goes into the Sales report and the items (and hamper contents) come out of stock.</div><button class="btn sm" id="col" style="margin-top:10px">Open</button></div>';
   if (can('sales') || isOwnerUi()) h += '<div class="card"><h3>🏦 Bank tally – UPI &amp; card</h3><div class="small mute">Next day: UPI and card sold against what ICICI and Paytm paid into the bank (read from the ICICI emails).</div><button class="btn sm" id="btl" style="margin-top:10px">Open</button></div>';
   if (can('sales') || isOwnerUi()) h += '<div class="card"><h3>💰 Cash pickups</h3><div class="small mute">Every time cash is taken from a store drawer – who took it, how much, and whether the owner has confirmed receiving it.</div><button class="btn sm" id="kpl" style="margin-top:10px">Open</button></div>';
@@ -2639,6 +2640,7 @@ function pickBillLoc() {
     ((B.boot.otherLocs || []).length ? '<h3 style="margin-top:16px">Covering a shift at another store?</h3><div class="small mute" style="margin-bottom:8px">Pick the store – the owner or a manager gets a request at once. Once approved you can bill there until midnight today.</div>' +
       B.boot.otherLocs.map(l => '<button class="btn ghost block" style="margin-bottom:8px;text-align:left" data-ask="' + esc(l) + '">🔒 <b>' + esc(l) + '</b><div class="tiny mute">Ask for access for today</div></button>').join('') : '') +
     (B.boot.corp ? '<h3 style="margin-top:16px">Corporate orders</h3><button class="btn ghost block" style="text-align:left" id="bl_corp">🏢 <b>Corporate order (Tally invoice)</b><div class="tiny mute">Upload the Tally invoice PDF – sale, items and stock (incl. hamper contents) go into the app</div></button>' : '');
+  if (onlCan()) { $('#view').insertAdjacentHTML('beforeend', '<h3 style="margin-top:16px">Online orders</h3><button class="btn ghost block" style="text-align:left" id="bl_onl">🛒 <b>nutvique.com orders</b><div class="tiny mute">Pack, print stickers, ShipFlux tracking no., WEB bill – stock goes out of City Galleria</div></button>'); $('#bl_onl').onclick = () => onlineScreen(); }
   if ($('#bl_corp')) $('#bl_corp').onclick = () => corpScreen();
   $$('#view [data-l]').forEach(b => b.onclick = () => { B.loc = b.dataset.l; store.set('bloc', B.loc); B.today = null; listsOk(); viewBill(); });
   $$('#view [data-ask]').forEach(b => b.onclick = () => askStoreAccess(b.dataset.ask));
@@ -2675,7 +2677,7 @@ function drawBill() {
   const prev = document.activeElement && document.activeElement.id;
   $('#view').innerHTML =
     '<div class="row" style="margin-bottom:8px"><h2 class="grow" style="margin:0">New bill</h2><button class="btn sm ghost" id="b_loc">' + esc(LOC_SHORT[B.loc] || locLabel(B.loc)) + ' ▾</button>' +
-    '<button class="btn sm ghost" id="b_lbl" title="Print jar labels">🏷 Labels</button><button class="btn sm ghost" id="b_cam" title="Scan barcodes with the camera">📷</button><button class="btn sm ghost" id="b_scale" title="Bluetooth weighing scale">' + scaleLabel() + '</button>' +
+    '' + (B.loc === onlStore() ? '<button class="btn sm ghost" title="nutvique.com orders" onclick="onlineScreen()">🛒 Online</button>' : '') + '<button class="btn sm ghost" id="b_lbl" title="Print jar labels">🏷 Labels</button><button class="btn sm ghost" id="b_cam" title="Scan barcodes with the camera">📷</button><button class="btn sm ghost" id="b_scale" title="Bluetooth weighing scale">' + scaleLabel() + '</button>' +
     (can('billSetup') || can('events') ? '<button class="btn sm ghost" id="b_setup">Bill setup</button>' : '') + '</div>' +
     (B.loc === 'Event' ? '<div class="card" style="padding:10px"><label class="f">Event (printed on the bill)</label>' +
       ((B.boot.events || []).length ? '<select class="i" id="b_ev"><option value="">– Pick the event –</option>' + B.boot.events.map(e => '<option value="' + esc(e.name) + '"' + (e.name === B.event ? ' selected' : '') + '>' + esc(e.name) + '</option>').join('') + '</select>' +
@@ -3139,11 +3141,143 @@ async function dlvCostSheet(b) {
 }
 /* ───── profit of store / event bills (owner / "costs" right) ───── */
 const PF = { period: 'month', loc: 'All', from: '', to: '' };
+/* ───────────── ONLINE ORDERS (v18.93, 2 Jan 2027) – nutvique.com orders, sent from City Galleria by ShipFlux, prepaid by Razorpay ───────────── */
+const ONL = { d: null, from: '', to: '', tab: 'open' }, ONL_SZ = [[250, '250g', '250 g'], [500, '500g', '500 g'], [1000, '1kg', '1 kg']];
+const onlStore = () => S.locations.find(l => /Galleria/.test(l)) || 'City Galleria – Gaur City-2';
+const onlCan = () => can('bill') && (can('allStores') || (S.user && S.user.home === onlStore()) || !!(B.boot && (B.boot.locs || []).some(l => l.name === onlStore())));
+const onlNm = n => String(n || '').replace(/^Nutvique\s+/i, ''), onlG = g => g >= 1000 ? g / 1000 + ' kg' : g + ' g', onlD = d => String(d || '').split('-').reverse().join('-');
+const onlR2 = x => Math.round((Number(x) || 0) * 100 + 1e-7) / 100;
+const onlPacks = o => { const a = []; o.lines.forEach(l => { for (let i = 0; i < l.packs; i++) a.push({ sku: l.sku, name: l.name, g: l.g, size: ONL_SZ.find(s => s[0] === l.g)[1] }); }); return a; };
+async function onlLoad() { ONL.d = await call('onlList', { from: ONL.from || today().slice(0, 8) + '01', to: ONL.to || today() }); ONL.from = ONL.d.from; ONL.to = ONL.d.to; return ONL.d; }
+/** Items whose Galleria stock does not cover all the open orders. */
+function onlShort(lines) { const st = ONL.d.stock, s = {}; lines.forEach(l => { const x = st[l.sku] || { q: 0, held: 0 }; if (x.q - x.held < -0.0005) s[l.sku] = onlNm(l.name) + ': ' + qfmt(x.q) + ' kg at Galleria, ' + qfmt(x.held) + ' kg ordered'; }); return Object.values(s); }
+async function onlineScreen() {
+  const m = modal('🛒 Online orders – nutvique.com', '<div id="on_b"><div class="empty"><span class="spin dk"></span></div></div>', { wide: true });
+  const box = $('#on_b', m);
+  const load = async () => { try { if (!B.boot) B.boot = await call('billBoot', {}); await onlLoad(); draw(); } catch (e) { box.innerHTML = '<div class="warnbox bad">' + esc(e.message) + '</div>'; } };
+  const card = o => {
+    const sh = onlShort(o.lines);
+    return '<div class="card" style="padding:12px"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div class="grow"><b>Order ' + esc(o.no) + '</b> <span class="tiny mute">' + esc(onlD(o.date)) + ' · entered by ' + esc(o.by) + '</span><div class="small">' + esc(o.cust.name) + ' · ' + esc(o.cust.city) + ', ' + esc(o.state) + ' ' + esc(o.cust.pin) + '</div></div><b class="nowrap">₹' + money(o.paid) + '</b></div>' +
+      '<div class="small" style="margin-top:6px">' + o.lines.map(l => esc(onlNm(l.name)) + ' – ' + onlG(l.g) + ' × ' + l.packs).join('<br>') + '</div>' +
+      (o.note ? '<div class="tiny mute" style="margin-top:4px">Note: ' + esc(o.note) + '</div>' : '') +
+      (o.flags.length ? '<div class="warnbox" style="margin-top:6px">⚠ ' + o.flags.map(esc).join('<br>⚠ ') + '</div>' : '') +
+      (sh.length ? '<div class="warnbox bad" style="margin-top:6px">Not enough stock in the app: ' + sh.map(esc).join('; ') + '. Transfer stock to Galleria or recount.</div>' : '') +
+      '<div class="row" style="margin-top:8px"><button class="btn gold grow" data-dp="' + esc(o.no) + '">📦 Pack &amp; dispatch</button><button class="btn sm ghost" data-ed="' + esc(o.no) + '">Edit</button>' + (ONL.d.mgr ? '<button class="btn sm ghost" data-cx="' + esc(o.no) + '" style="color:var(--bad)">Cancel</button>' : '') + '</div></div>';
+  };
+  const tile = (a, b, c) => '<div><span>' + a + '</span><b' + (c || '') + '>' + b + '</b></div>';
+  const reg = () => {
+    const d = ONL.d, T = d.totals;
+    return '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><input class="i" type="date" id="on_f" value="' + esc(ONL.from) + '" style="width:auto"><input class="i" type="date" id="on_t" value="' + esc(ONL.to) + '" style="width:auto"><button class="btn sm" id="on_go">Show</button><button class="btn sm ghost" id="on_csv">Download</button></div>' +
+      '<div class="bigp">' + tile('Sent', T.orders + ' order' + (T.orders === 1 ? '' : 's') + ' · ' + qfmt(T.kg) + ' kg') + tile('Goods', '₹' + money(T.goods)) + tile('Delivery collected', '₹' + money(T.delivery)) + tile('Customers paid', '₹' + money(T.paid)) + tile('ShipFlux charges', '₹' + money(T.courier)) + (d.costs ? tile('Profit before Razorpay fee', '₹' + money(T.profit)) : '') + '</div>' +
+      '<div class="' + (T.ok ? 'okbox' : 'warnbox bad') + '" style="margin:8px 0">' + (T.ok ? '✓ Tally OK: ' : '✗ Does not tally: ') + T.orders + ' orders sent ₹' + money(T.paid) + ' · ' + T.bills + ' WEB bills ₹' + money(T.billed) + '</div>' +
+      (T.noCharge ? '<div class="warnbox">ShipFlux charge missing on ' + T.noCharge + ' order' + (T.noCharge > 1 ? 's' : '') + ' – the profit is too high until it is entered.</div>' : '') +
+      (d.list.length ? '<div class="tscroll"><table class="t"><tr><th>Sent · bill</th><th>Order · customer</th><th>What went out</th><th class="n">Goods ₹</th><th class="n">Delivery ₹</th><th class="n">Paid ₹</th><th>ShipFlux</th>' + (d.costs ? '<th class="n">Profit ₹</th>' : '') + '</tr>' + d.list.map(o => {
+        const s = o.ship || {}, cx = o.status === 'Cancelled';
+        return '<tr' + (cx ? ' style="opacity:.55"' : '') + '><td class="nowrap">' + esc(onlD(o.bill ? o.bill.date : o.date)) + (o.bill ? '<br><a href="#" data-ob="' + esc(o.bill.no) + '">' + esc(o.bill.no) + '</a>' : '') + (cx ? '<br><span class="neg tiny">Cancelled' + (o.cancel ? ': ' + esc(o.cancel.reason) : '') + '</span>' : '') + '</td><td>' + esc(o.no) + '<div class="tiny mute">' + esc(o.cust.name) + ', ' + esc(o.cust.city) + '</div></td>' +
+          '<td class="small">' + o.lines.map(l => esc(onlNm(l.name)) + ' ' + onlG(l.g) + ' × ' + l.packs + ' @ ₹' + money(l.price)).join('<br>') + (o.flags.length ? '<div class="tiny neg">⚠ ' + o.flags.map(esc).join('; ') + '</div>' : '') + '</td>' +
+          '<td class="n">' + money(o.goods - o.disc) + (o.disc ? '<div class="tiny mute">disc. ' + money(o.disc) + '</div>' : '') + '</td><td class="n">' + (o.delivery ? money(o.delivery) : 'Free') + '</td><td class="n"><b>' + money(o.paid) + '</b></td>' +
+          '<td class="small">' + (o.ship ? esc(s.awb) + '<div class="tiny mute">' + esc(s.courier || '') + '</div>' + (s.charge == null ? (cx ? '–' : '<button class="btn sm gold" data-ch="' + esc(o.no) + '">Add charge</button>') : '₹' + money(s.charge) + (d.mgr && !cx ? ' <a href="#" class="tiny" data-ch="' + esc(o.no) + '">change</a>' : '')) + (cx ? '' : '<div><a href="#" class="tiny" data-rp="' + esc(o.no) + '">🏷 stickers again</a></div>') : '–') + '</td>' +
+          (d.costs ? '<td class="n">' + (o.pf ? money(o.pf.profit) + '<div class="tiny mute">' + (o.pf.margin == null ? '' : o.pf.margin + '%') + '</div>' : '–') + '</td>' : '') + '</tr>'; }).join('') + '</table></div>' : '<div class="empty small">No online orders sent in these dates.</div>');
+  };
+  const draw = () => {
+    const d = ONL.d, n = d.open.length;
+    box.innerHTML = '<div class="row" style="margin-bottom:10px;gap:8px"><div class="seg grow"><button data-tb="open" class="' + (ONL.tab === 'open' ? 'on' : '') + '">To send (' + n + ')</button><button data-tb="reg" class="' + (ONL.tab === 'reg' ? 'on' : '') + '">Sent – register</button></div><button class="btn gold" id="on_new">+ New order</button></div>' +
+      (ONL.tab === 'reg' ? reg() : (n ? '<div class="small mute" style="margin-bottom:8px">' + n + ' order' + (n > 1 ? 's' : '') + ' waiting · ₹' + money(d.totals.openPaid) + ' paid. Stock is kept for them and leaves City Galleria when you dispatch.</div>' + d.open.map(card).join('') : '<div class="empty small">No online orders waiting. Tap “+ New order” and copy the order from Shopify.</div>'));
+    const on = (q, f) => box.querySelectorAll(q).forEach(b => b.onclick = e => { e.preventDefault(); f(b); }), find = no => d.open.concat(d.list).find(o => o.no === no);
+    on('[data-tb]', b => { ONL.tab = b.dataset.tb; draw(); });
+    $('#on_new', box).onclick = () => onlForm(null, load);
+    on('[data-ed]', b => onlForm(find(b.dataset.ed), load)); on('[data-dp]', b => onlPack(find(b.dataset.dp), load));
+    on('[data-cx]', b => onlAsk('Cancel order ' + b.dataset.cx, 'Why? (refund the customer in Shopify as well)', 'Cancel the order', v => call('onlCancel', { no: b.dataset.cx, reason: v }), load));
+    on('[data-ch]', b => onlAsk('ShipFlux charge – order ' + b.dataset.ch, 'Courier charge ₹ as shown in ShipFlux', 'Save', v => call('onlCharge', { no: b.dataset.ch, charge: v }), load, true));
+    on('[data-ob]', b => openBill(b.dataset.ob)); on('[data-rp]', b => { const o = find(b.dataset.rp); onlStickers(o, new Date(o.bill.date + 'T12:00:00')); });
+    if ($('#on_go', box)) $('#on_go', box).onclick = () => { ONL.from = $('#on_f', box).value; ONL.to = $('#on_t', box).value; run('Loading…', load).catch(() => { }); };
+    if ($('#on_csv', box)) $('#on_csv', box).onclick = onlCsv;
+  };
+  load();
+}
+function onlAsk(title, label, btn, fn, done, n) {
+  const m = modal(title, fld(label, '<input class="i" id="oa_v"' + (n ? ' inputmode="decimal"' : '') + '>') + '<button class="btn gold block" id="oa_ok" style="margin-top:12px">' + btn + '</button>');
+  $('#oa_ok', m).onclick = async () => { const v = $('#oa_v', m).value.trim(); if (!v) return toast('Please fill this in', true); const r = await run('Saving…', () => fn(v)).catch(() => null); if (r) { m.close(); toast('Saved ✓'); done(); } };
+  $('#oa_v', m).focus();
+}
+/** Type an order exactly as it is in Shopify. */
+function onlForm(o, done) {
+  const R = ONL.d.rules, cid = 'o' + Date.now() + Math.random().toString(36).slice(2, 7);
+  const ps = S.products.filter(p => (p.unit || '') === 'kg' && p.status !== 'Discontinued' && num(p.sell) > 0).sort((a, b) => onlNm(a.name).localeCompare(onlNm(b.name)));
+  const sell = sku => { const p = S.bySku[sku]; return p ? num((((S.storePrices || {})[onlStore()] || {})[sku] || {}).sell || p.sell) : 0; }, def = l => onlR2(sell(l.sku) * l.g / 1000);
+  const c = o ? o.cust : {}, F = { lines: o ? o.lines.map(l => ({ sku: l.sku, g: l.g, packs: l.packs, price: l.price })) : [{ sku: '', g: 250, packs: 1, price: '' }], dl: o ? o.delivery : null };
+  const m = modal(o ? 'Edit order ' + o.no : 'New online order', '<div class="small mute" style="margin-bottom:8px">Copy the order exactly as it is in Shopify. Only orders already paid through Razorpay.</div>' +
+    '<div class="grid2">' + fld('Shopify order no.', '<input class="i" id="of_no" value="' + esc(o ? o.no : '') + '"' + (o ? ' disabled' : '') + ' placeholder="1001">') + fld('Order date', '<input class="i" type="date" id="of_dt" max="' + today() + '" value="' + esc(o ? o.date : today()) + '">') +
+    fld('Customer name', '<input class="i" id="of_nm" value="' + esc(c.name || '') + '">') + fld('Mobile', '<input class="i" id="of_ph" type="tel" inputmode="numeric" value="' + esc(c.phone || '') + '">') +
+    fld('Delivery address', '<input class="i" id="of_ad" value="' + esc(c.addr || '') + '">', 2) + fld('City', '<input class="i" id="of_ct" value="' + esc(c.city || '') + '">') + fld('Pincode', '<input class="i" id="of_pn" inputmode="numeric" maxlength="6" value="' + esc(c.pin || '') + '">') +
+    fld('State (decides the GST)', '<select class="i" id="of_st"><option value="">– Pick –</option>' + ONL.d.states.map(s => '<option value="' + s[0] + '"' + (o && o.stateCode === s[0] ? ' selected' : '') + '>' + esc(s[1]) + '</option>').join('') + '</select>', 2) + '</div>' +
+    '<h3 style="margin:14px 0 6px">Items</h3><div id="of_l"></div><button class="btn sm ghost" id="of_add">+ Add item</button>' +
+    '<div class="grid2" style="margin-top:12px">' + fld('Discount on the order ₹', '<input class="i num" id="of_ds" inputmode="decimal" value="' + esc(o && o.disc ? o.disc : '') + '">') + fld('Delivery charged ₹', '<input class="i num" id="of_dl" inputmode="decimal" value="' + esc(o ? o.delivery : '') + '">') +
+    fld('Total paid in Shopify ₹', '<input class="i num" id="of_pd" inputmode="decimal" value="' + esc(o ? o.paid : '') + '">') + fld('Razorpay payment ID (optional)', '<input class="i" id="of_rz" value="' + esc(o ? o.rzp : '') + '" placeholder="pay_…">') + fld('Note (optional)', '<input class="i" id="of_nt" value="' + esc(o ? o.note : '') + '">', 2) + '</div>' +
+    '<div id="of_s" style="margin-top:10px"></div><button class="btn gold block" id="of_ok" style="margin-top:10px">Save order – keep the stock</button>', { wide: true, sticky: true });
+  const q = id => $('#of_' + id, m), goods = () => onlR2(F.lines.reduce((a, l) => a + num(l.price) * num(l.packs), 0));
+  const calc = () => {
+    const g = goods(), net = onlR2(g - num(q('ds').value)), pin = q('pn').value.replace(/\D/g, ''), ncr = R.pins.some(p => pin.indexOf(p) === 0), due = net >= (ncr ? R.ncrFree : R.indFree) ? 0 : (ncr ? R.ncr : R.ind);
+    if (F.dl == null && pin.length === 6) q('dl').value = due;
+    const dl = num(q('dl').value), tot = onlR2(net + dl), pd = num(q('pd').value), w = [];
+    F.lines.forEach(l => { if (l.sku && num(l.price) && Math.abs(num(l.price) - def(l)) > 0.009) w.push(onlNm(S.bySku[l.sku].name) + ' ' + onlG(l.g) + ': app price is ₹' + money(def(l))); });
+    if (pin.length === 6 && Math.abs(dl - due) > 0.009) w.push('Delivery should be ₹' + due + ' for ' + (ncr ? 'Delhi NCR' : 'rest of India'));
+    q('s').innerHTML = '<div class="' + (pd && Math.abs(pd - tot) < 0.01 ? 'okbox' : 'warnbox') + '">Items ₹' + money(g) + (num(q('ds').value) ? ' − discount ₹' + money(num(q('ds').value)) : '') + ' + delivery ₹' + money(dl) + ' = <b>₹' + money(tot) + '</b>' + (pd ? (Math.abs(pd - tot) < 0.01 ? ' ✓ same as paid' : ' – but ₹' + money(pd) + ' was paid') : '') + '</div>' + (w.length ? '<div class="warnbox" style="margin-top:6px">⚠ ' + w.map(esc).join('<br>⚠ ') + '</div>' : '');
+  };
+  const rows = () => {
+    q('l').innerHTML = F.lines.map((l, i) => '<div class="card" style="padding:8px;margin-bottom:6px"><div class="row" style="flex-wrap:nowrap;gap:6px"><select class="i grow" data-i="' + i + '" data-k="sku" style="min-width:0"><option value="">– Item –</option>' + ps.map(p => '<option value="' + esc(p.sku) + '"' + (p.sku === l.sku ? ' selected' : '') + '>' + esc(onlNm(p.name)) + '</option>').join('') + '</select><button class="btn sm ghost" data-rm="' + i + '" aria-label="Remove">×</button></div>' +
+      '<div class="grid3" style="margin-top:6px">' + fld('Pack', '<select class="i" data-i="' + i + '" data-k="g">' + ONL_SZ.map(s => '<option value="' + s[0] + '"' + (s[0] === l.g ? ' selected' : '') + '>' + s[2] + '</option>').join('') + '</select>') + fld('No. of packs', '<input class="i num" data-i="' + i + '" data-k="packs" inputmode="numeric" value="' + esc(l.packs) + '">') + fld('Price per pack ₹', '<input class="i num" data-i="' + i + '" data-k="price" inputmode="decimal" value="' + esc(l.price) + '">') + '</div></div>').join('');
+    q('l').querySelectorAll('[data-k]').forEach(e => { const f = () => { const l = F.lines[e.dataset.i], k = e.dataset.k; l[k] = k === 'g' ? Number(e.value) : e.value; if (k === 'sku' || k === 'g') { l.price = l.sku ? def(l) : ''; rows(); } calc(); }; if (e.tagName === 'SELECT') e.onchange = f; else e.oninput = f; });
+    q('l').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { F.lines.splice(b.dataset.rm, 1); if (!F.lines.length) F.lines.push({ sku: '', g: 250, packs: 1, price: '' }); rows(); calc(); });
+  };
+  q('add').onclick = () => { F.lines.push({ sku: '', g: 250, packs: 1, price: '' }); rows(); };
+  ['ds', 'pn', 'pd'].forEach(k => q(k).oninput = calc); q('dl').oninput = () => { F.dl = 1; calc(); };
+  q('ok').onclick = async () => {
+    const d = { no: q('no').value, cid: cid, edit: !!o, date: q('dt').value, cust: { name: q('nm').value, phone: q('ph').value, addr: q('ad').value, city: q('ct').value, pin: q('pn').value }, stateCode: q('st').value, lines: F.lines.filter(l => l.sku || num(l.price)).map(l => ({ sku: l.sku, g: l.g, packs: num(l.packs), price: num(l.price) })), disc: num(q('ds').value), delivery: num(q('dl').value), paid: num(q('pd').value), rzp: q('rz').value, note: q('nt').value };
+    if (!d.paid) return toast('Type the total paid in Shopify', true);
+    const r = await run('Saving the order…', () => call('onlSave', d)).catch(() => null);
+    if (r) { m.close(); ONL.tab = 'open'; toast('Order ' + r.order.no + ' saved ✓'); done(); }
+  };
+  rows(); calc();
+}
+async function onlStickers(o, day) {
+  const list = onlPacks(o), miss = list.filter(x => !pouchHas(S.bySku[x.sku]));
+  if (miss.length) { toast('No label details for ' + onlNm(miss[0].name) + ' – ask the owner', true); return 0; }
+  const items = await run('Batch numbers…', () => pouchItems(list, onlStore(), day)).catch(() => null); if (!items) return 0;
+  return await printPouch(items, { loc: onlStore(), batch: '', pkd: pouchFmt(day), bb: '' }) ? list.length : 0;
+}
+function onlPack(o, done) {
+  const list = onlPacks(o), cnt = pouchCount(list), sh = onlShort(o.lines); let printed = 0, sent = false;
+  const m = modal('Pack & dispatch – order ' + o.no, '<div class="card" style="padding:12px"><b>' + esc(o.cust.name) + '</b> · +91 ' + esc(o.cust.phone) + '<div class="small">' + esc(o.cust.addr) + ', ' + esc(o.cust.city) + ', ' + esc(o.state) + ' – ' + esc(o.cust.pin) + '</div></div>' +
+    '<div class="card" style="padding:12px"><h3>1. Weigh and pack</h3>' + o.lines.map(l => '<div class="row" style="flex-wrap:nowrap"><span class="grow">' + esc(onlNm(l.name)) + '</span><b class="nowrap">' + onlG(l.g) + ' × ' + l.packs + '</b></div>').join('') + (sh.length ? '<div class="warnbox bad" style="margin-top:6px">Not enough stock in the app: ' + sh.map(esc).join('; ') + '</div>' : '') +
+    '<button class="btn gold block" id="op_pr" style="margin-top:8px">🖨 Print ' + list.length + ' pouch sticker' + (list.length > 1 ? 's' : '') + '</button></div>' +
+    '<div class="card" style="padding:12px"><h3>2. Pouches used</h3><div class="grid3">' + ONL_SZ.map(s => fld(s[2], '<input class="i num" data-pz="' + s[1] + '" inputmode="numeric" value="' + (cnt[s[1]] || '') + '">')).join('') + '</div></div>' +
+    '<div class="card" style="padding:12px"><h3>3. Book in ShipFlux</h3><div class="grid2">' + fld('Tracking no. (AWB)', '<input class="i" id="op_aw">') + fld('Courier company', '<input class="i" id="op_co" placeholder="e.g. Delhivery">') + fld('ShipFlux charge ₹ (can be added later)', '<input class="i num" id="op_ch" inputmode="decimal">', 2) + '</div></div>' +
+    '<button class="btn gold block" id="op_ok">✓ Parcel handed over – make the WEB bill</button><div class="tiny mute" style="margin-top:6px;text-align:center">' + qfmt(o.lines.reduce((a, l) => a + l.g * l.packs / 1000, 0)) + ' kg leaves City Galleria’s stock.</div>', { sticky: true });
+  $('#op_pr', m).onclick = async () => { const n = await onlStickers(o, new Date()); if (n) { printed = n; $('#op_pr', m).textContent = '✓ Sent to the printer – print again'; $('#op_pr', m).classList.replace('gold', 'ghost'); } };
+  $('#op_ok', m).onclick = async () => {
+    if (sent) return;
+    if (!printed) return toast('Print the pouch stickers first', true);
+    if (!$('#op_aw', m).value.trim()) return toast('Type the ShipFlux tracking number', true);
+    const pz = {}; m.querySelectorAll('[data-pz]').forEach(e => pz[e.dataset.pz] = num(e.value));
+    sent = true;
+    const r = await run('Making the bill…', () => call('onlDispatch', { no: o.no, awb: $('#op_aw', m).value, courier: $('#op_co', m).value, charge: $('#op_ch', m).value.trim(), pouches: pz, stickers: { n: printed } })).catch(() => null);
+    sent = false; if (!r) return;
+    m.close(); if (r.warn && r.warn.length) toast(r.warn.join(' '), true); else toast('Order ' + o.no + ' sent · bill ' + r.bill.no + ' ✓');
+    done(); billDone(r.bill, false);
+  };
+}
+function onlCsv() {
+  const d = ONL.d, q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"', out = [['Sent on', 'Bill no.', 'Order no.', 'Status', 'Customer', 'City', 'State', 'Pincode', 'Item', 'Pack', 'Packs', 'Kg', 'Website price per pack', 'App price per pack', 'Item amount', 'Order discount', 'Delivery collected', 'Customer paid', 'Razorpay ID', 'Courier', 'Tracking no.', 'ShipFlux charge'].concat(d.costs ? ['Goods cost excl. GST', 'Pouches', 'Profit before Razorpay fee'] : [])];
+  // order-level amounts only on the first item row, so the columns add up
+  d.list.forEach(o => o.lines.forEach((l, i) => { const s = o.ship || {}, f = v => i ? '' : v, p = o.pf || {}; out.push([o.bill ? o.bill.date : '', o.bill ? o.bill.no : '', o.no, o.status, o.cust.name, o.cust.city, o.state, o.cust.pin, l.name, onlG(l.g), l.packs, l.g * l.packs / 1000, l.price, l.app, onlR2(l.price * l.packs), f(o.disc), f(o.delivery), f(o.paid), f(o.rzp), f(s.courier), f(s.awb ? ' ' + s.awb : ''), f(s.charge)].concat(d.costs ? [f(p.goods), f(p.pouch), f(p.profit)] : [])); }));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + out.map(x => x.map(q).join(',')).join('\n')], { type: 'text/csv' })); a.download = 'Nutvique_Online_Orders_' + d.from + '_to_' + d.to + '.csv'; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 500);
+}
 function profitScreen() {
   const m = modal('📈 Profit – store & event bills', '<div id="pf_b"></div>', { wide: true });
   const P = [['month', 'This month'], ['lmonth', 'Last month'], ['d14', 'From 14 Dec'], ['custom', 'Dates…']];
   const range = () => PF.period === 'd14' ? ['2026-12-14', today()] : PF.period === 'custom' ? [PF.from || today(), PF.to || today()] : srRange(PF.period);
-  const locs = ['All'].concat(B.boot && B.boot.locs ? B.boot.locs.map(l => l.name) : ['Gulshan One29 Mall', 'City Galleria – Gaur City-2', 'Central Market – Sector 120', 'Event']);
+  const locs = ['All'].concat(B.boot && B.boot.locs ? B.boot.locs.map(l => l.name) : ['Gulshan One29 Mall', 'City Galleria – Gaur City-2', 'Central Market – Sector 120', 'Event']).concat(['Online']);
   const ln = l => l === 'All' ? 'All stores + events' : l === 'Event' ? 'Event stalls' : (LOC_SHORT[l] || l);
   const pc = x => x == null ? '–' : x + '%';
   const draw = async () => {
@@ -3233,7 +3367,8 @@ async function saveBill() {
   }
   const req = { clientId: B.cid, comp: comp ? { reason: B.comp.reason.trim() } : null, loc: B.loc, short: B.pay.mode === 'Later' ? null : short, laterId: B.pay.mode === 'Later' && B.later ? B.later.id : '', event: B.event, noDetails: B.noDetails, billDisc: B.billDisc,
     approvalId: B.approval && B.approval.id || '', approvalCode: B.approval && B.approval.code || '', upiMsg: (B.pay.mode === 'UPI' || B.pay.mode === 'Split') && B.upiMsg || '',
-    coupon: B.coupon && B.codeWin !== 'card' ? B.coupon.code : '',   // v18.92 one code per bill refBy: B.ci && B.ci.isNew && B.refBy ? B.refBy : '',
+    coupon: B.coupon && B.codeWin !== 'card' ? B.coupon.code : '',   // v18.92 one code per bill
+    refBy: B.ci && B.ci.isNew && B.refBy ? B.refBy : '',
     customer: { name: B.cust.name, phone: B.noDetails ? '' : ph, gstin: B.biz ? B.cust.gstin : '', address: B.biz ? B.cust.address : '' },
     lines: B.lines.map(l => Object.assign({ sku: l.sku, name: l.name, hsn: l.hsn, unit: l.unit, qty: r3(lineQty(l)), rate: l.rate, gst: l.gst, discPct: l.xmas || l.deal ? 0 : num(l.discPct) }, l.xmas ? { xmas: true } : {}, l.deal ? { deal: l.deal } : {}, l.parts ? { parts: l.parts.map(p => ({ sku: p.sku, qty: p.qty })) } : {},
       !l.sku && canSaveNew() && l.saveNew !== false ? { saveNew: true, mrp: num(l.mrp) || '', pack: l.pack || '', cat: l.cat || '' } : {})),
@@ -3314,7 +3449,7 @@ function cardSheet() {
 /* ───── lucky draw: store bill ₹1,000+ → customer picks one of three cards → 5% or 10% coupon for the next visit ───── */
 function luckyR() { return (B.boot && B.boot.lucky) || { min: 1000, use: 1000, days: 30 }; }
 function luckyOn() { return B.loc && B.loc !== 'Event' && !cardR().on; }   // v18.90: Tap the Card replaces the lucky draw while it runs
-function luckyOk(b) { return b.status !== 'Cancelled' && b.loc !== 'Event' && b.customer.phone && b.totals.total >= luckyR().min && b.date === today() && !cardR().on; }
+function luckyOk(b) { return b.status !== 'Cancelled' && b.loc !== 'Event' && b.loc !== 'Online' && b.customer.phone && b.totals.total >= luckyR().min && b.date === today() && !cardR().on; }
 function luckyWon(L) {
   return '<div class="ldwin"><div class="tiny">🍀 Lucky draw coupon</div><div class="ldpct">' + L.pct + '% OFF</div><div><b>' + esc(L.code) + '</b></div>' +
     '<div class="tiny">on the next visit · bill of ₹' + money(L.use).replace(/\.00$/, '') + '+ · valid till ' + esc(L.till.split('-').reverse().join('-')) + (L.status && L.status !== 'Active' ? ' · ' + esc(L.status) : '') + '</div></div>';
@@ -3462,13 +3597,13 @@ function billDone(b, fresh) {
     '<button class="btn block" id="bd_pr">Print bill</button>' +
     '<a class="btn ghost block" target="_blank" rel="noopener" href="' + esc(b.url) + '">Open full bill (PDF)</a>' +
     (b.payChanges && b.payChanges.length ? '<div class="tiny mute" style="margin-top:6px">Payment changed: ' + esc(b.payChanges[b.payChanges.length - 1].from) + ' → ' + esc(b.payChanges[b.payChanges.length - 1].to) + ' by ' + esc(b.payChanges[b.payChanges.length - 1].by) + ' (' + esc(b.payChanges[b.payChanges.length - 1].reason) + ')</div>' : '') +
-    (live && can('payEdit') && !fresh ? '<button class="btn ghost block" id="bd_pay">Change payment method</button>' : '') +
-    (live && !fresh && b.loc !== 'Event' && S.user && (S.user.role === 'Owner' || S.user.role === 'Manager') ? '<button class="btn ghost block" id="bd_mv">Billed at the wrong store? Move it</button>' : '') +
+    (live && can('payEdit') && !fresh && b.loc !== 'Online' ? '<button class="btn ghost block" id="bd_pay">Change payment method</button>' : '') +
+    (live && !fresh && b.loc !== 'Event' && b.loc !== 'Online' && S.user && (S.user.role === 'Owner' || S.user.role === 'Manager') ? '<button class="btn ghost block" id="bd_mv">Billed at the wrong store? Move it</button>' : '') +
     (b.moves && b.moves.length ? '<div class="tiny mute" style="margin-top:6px">Moved from ' + esc(LOC_SHORT[b.moves[b.moves.length - 1].from] || b.moves[b.moves.length - 1].from) + ' by ' + esc(b.moves[b.moves.length - 1].by) + ' – ' + esc(b.moves[b.moves.length - 1].reason) + '</div>' : '') +
     (live && can('bill') && b.later && b.later.due > 0.004 ? '<button class="btn gold block" id="bd_rcv">💰 Receive payment (due ₹' + money(b.later.due) + ')</button>' + (b.customer.phone ? '<a class="btn wa block" target="_blank" rel="noopener" href="' + esc(laterWa(b)) + '">📲 Payment reminder on WhatsApp</a>' : '') : '') +
-    (live && can('bill') && !b.later ? (b.short ? '<div class="row"><button class="btn ghost grow" id="bd_shok">Balance received</button><button class="btn ghost grow" id="bd_shed">Change short</button></div>' : '<button class="btn ghost block" id="bd_sh">Customer paid less – record short payment</button>') : '') +
-    (live && can('bill') && (b.lines || []).some(l => l.unit === 'kg') && (b.delivery && b.delivery.free || b.pouches) ? '<button class="btn ghost block" id="bd_pk">🏷 Print pouch stickers again</button>' : '') +
-    (live && can('bill') ? ((b.costs || []).some(c => c.needShot && !c.shot) ? '<button class="btn gold block" id="bd_dl">📷 Upload Porter screenshot <span class="tiny">(needed for the day close)</span></button>' : '<button class="btn ghost block" id="bd_dl">🚚 Porter charge / 🛍️ bags' + (b.delivery && b.delivery.free && !b.delivery.porter && !(b.costs || []).some(c => c.type === 'Porter') ? ' <span class="neg">(fare missing)</span>' : '') + '</button>') : '') +
+    (live && can('bill') && !b.later && b.loc !== 'Online' ? (b.short ? '<div class="row"><button class="btn ghost grow" id="bd_shok">Balance received</button><button class="btn ghost grow" id="bd_shed">Change short</button></div>' : '<button class="btn ghost block" id="bd_sh">Customer paid less – record short payment</button>') : '') +
+    (live && can('bill') && b.loc !== 'Online' && (b.lines || []).some(l => l.unit === 'kg') && (b.delivery && b.delivery.free || b.pouches) ? '<button class="btn ghost block" id="bd_pk">🏷 Print pouch stickers again</button>' : '') +
+    (live && can('bill') && b.loc !== 'Online' ? ((b.costs || []).some(c => c.needShot && !c.shot) ? '<button class="btn gold block" id="bd_dl">📷 Upload Porter screenshot <span class="tiny">(needed for the day close)</span></button>' : '<button class="btn ghost block" id="bd_dl">🚚 Porter charge / 🛍️ bags' + (b.delivery && b.delivery.free && !b.delivery.porter && !(b.costs || []).some(c => c.type === 'Porter') ? ' <span class="neg">(fare missing)</span>' : '') + '</button>') : '') +
     (!fresh && can('cancelBill') && live ? '<button class="btn ghost block" id="bd_cx" style="color:var(--bad)">Cancel this bill…</button>' : '') +
     (fresh ? '<button class="btn gold block" id="bd_new">New bill</button>' : '') + '</div></div>');
   if ($('#bd_wa', m)) $('#bd_wa', m).onclick = () => { call('markBillSent', { no: b.no }).then(() => { B.today = null; loadToday(); }).catch(() => { }); };
@@ -3775,7 +3910,7 @@ function shortSheet(b) {
   };
 }
 function cancelSheet(b) {
-  const m = modal('Cancel ' + b.no, '<div class="warnbox">The bill number stays used and the bill is marked CANCELLED. ' + (b.loc !== 'Event' || b.date >= '2026-10-30' ? 'Stock goes back into ' + esc(b.loc === 'Event' ? 'the event stock' : b.loc) + '. ' : '') +
+  const m = modal('Cancel ' + b.no, '<div class="warnbox">The bill number stays used and the bill is marked CANCELLED. ' + (b.loc !== 'Event' || b.date >= '2026-10-30' ? 'Stock goes back into ' + esc(b.loc === 'Event' ? 'the event stock' : b.loc === 'Online' ? 'City Galleria. Refund the customer in Shopify as well' : b.loc) + '. ' : '') +
     'If the customer already paid, refund them separately.</div><label class="f">Reason</label><input class="i" id="cx_r" placeholder="e.g. wrong item billed, customer returned"><button class="btn red block" id="cx_go" style="margin-top:10px">Cancel bill</button>');
   $('#cx_go', m).onclick = async e => {
     if (!confirmTwice(e.target)) return;
@@ -4469,7 +4604,7 @@ async function viewSales() {
   const [from, to] = srRange(SR.period);
   SR.from = from; SR.to = to;
   if (!can('allStores')) SR.loc = (S.user && S.user.home) || SR.loc;
-  const locs = !can('allStores') ? [SR.loc] : ['All'].concat((B.boot && B.boot.locs ? B.boot.locs.map(l => l.name) : ['Gulshan One29 Mall', 'City Galleria – Gaur City-2', 'Central Market – Sector 120', 'Event']));
+  const locs = !can('allStores') ? [SR.loc] : ['All'].concat((B.boot && B.boot.locs ? B.boot.locs.map(l => l.name) : ['Gulshan One29 Mall', 'City Galleria – Gaur City-2', 'Central Market – Sector 120', 'Event']).concat(['Online']));
   $('#view').innerHTML = '<div class="row" style="margin-bottom:8px"><h2 class="grow" style="margin:0">Sales</h2><button class="btn ghost sm" id="sr_dash">📊 Dashboard</button>' +
     (can('costs') ? '<button class="btn sm ghost" id="sr_pf">📈 Profit</button>' : '') + '<select class="i" id="sr_loc" style="width:auto">' + locs.map(l => '<option value="' + esc(l) + '"' + (l === SR.loc ? ' selected' : '') + '>' + esc(l === 'All' ? 'All stores + events' : l === 'Event' ? 'Event stalls' : (LOC_SHORT[l] || l)) + '</option>').join('') + '</select></div>' +
     '<div class="row" style="margin-bottom:8px;flex-wrap:nowrap;gap:8px"><label class="small nowrap" for="sr_day">📅 Sales of</label><input class="i" type="date" id="sr_day" max="' + today() + '" value="' + (from === to ? from : '') + '" style="max-width:170px"><button class="btn ghost sm" id="sr_dc">Day close</button></div>' +
@@ -5916,7 +6051,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = 'a777adabae';
+<script>window.NV_BUILD = '95bb9e3f8b';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
