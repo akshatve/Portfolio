@@ -2718,6 +2718,7 @@ function drawBill() {
   if (prev && $('#' + prev)) { const el = $('#' + prev); el.focus(); if (el.setSelectionRange && el.type !== 'number' && el.type !== 'email') try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) { } }
   else if (window.innerWidth > 900) $('#bq').focus();
 }
+function apLim() { return isOwner() ? 100 : Number((B.boot || {}).apLimit) || 25; }   // v18.91
 function discInfo(t) {
   if (t.xmas || t.deal || t.card) t = Object.assign({}, t, { disc: Math.max(0, Math.round((t.disc - (t.xmas || 0) - (t.deal || 0) - (t.card || 0)) * 100) / 100) });   // v18.90 Tap the Card needs no approval   // v18.81 deals need no approval   // v18.77 the Christmas offer needs no approval
   const pct = t.gross ? Math.round(t.disc / t.gross * 10000) / 100 : 0, L = discLimits();
@@ -2726,7 +2727,7 @@ function discInfo(t) {
   if (t.disc <= (L.round || 0) + 0.004 && pct <= L.max + 0.01) return { pct: pct, need: '' };   // small round-off: no approval
   if (pct > L.max + 0.01) return { pct: pct, need: 'max' };
   if (discNeedsOk()) return { pct: pct, need: 'approval' };
-  if (pct > L.self + 0.01 && !can('approve')) return { pct: pct, need: 'approval' };
+  if (pct > L.self + 0.01 && (!can('approve') || pct > apLim() + 0.01)) return { pct: pct, need: 'approval' };   // v18.91 approvers have a limit (Veer 10%)
   return { pct: pct, need: '' };
 }
 function totHtml(t) {
@@ -5905,7 +5906,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = '6360b49feb';
+<script>window.NV_BUILD = 'ab000d38bf';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
