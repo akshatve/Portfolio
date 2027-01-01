@@ -2554,7 +2554,16 @@ function interState() { const g = (B.cust.gstin || '').trim().toUpperCase(); ret
 function billBase() { return Math.round(B.lines.reduce((a, l) => { const g = Math.round(lineQty(l) * num(l.rate) * 100) / 100; return a + g - Math.round(g * Math.min(Math.max(num(l.discPct), 0), 100)) / 100; }, 0) * 100) / 100; }
 // v18.42: a gift box on a bill with food is a filled box → 5% GST (empty box alone stays 18%)
 function gstOf(l) { if (/^NV-GFT-/.test(l.sku || '') && B.lines.some(x => x !== l && !/^NV-(GFT|JAR)-/.test(x.sku || '') && (Number(x.gst) || dfltGst()) <= 5)) return 5; return l.gst; }
+// v18.92 (owner 2 Jan 2027): ONE code per bill – if a coupon and a Tap the Card are both on the bill, use the one that saves the customer more
 function calcNow() {
+  if (!(B.coupon && B.card && cardOn() && !(B.comp && B.comp.on))) { B.codeWin = ''; return calcNow0(); }
+  const cp = B.coupon, cd = B.card;
+  B.card = null; const a = calcNow0();
+  B.card = cd; B.coupon = null; const b = calcNow0(); B.coupon = cp;
+  B.codeWin = b.totals.total < a.totals.total ? 'card' : 'coupon';
+  return B.codeWin === 'card' ? b : a;
+}
+function calcNow0() {
   if (B.comp && B.comp.on) return billCalc(B.lines.map(l => ({ qty: lineQty(l), rate: l.rate, discPct: 100, gst: gstOf(l) })), 0, interState());
   if (B.billPct && !B.coupon) B.billDisc = Math.round(billBase() * num(B.billPct)) / 100;
   if (diceOn() && B.dice) B.coupon = null;   // v18.89
@@ -2734,7 +2743,7 @@ function totHtml(t) {
   const inter = interState();
   return '<div><span>Items total (incl. GST)</span><span>₹' + money(t.gross) + '</span></div>' +
     (B.coupon && !t.disc ? '<div class="neg"><span>Coupon needs a bill of ₹' + B.coupon.min + '+</span><span></span></div>' : '') +
-    (t.disc ? '<div><span>' + (B.dice && diceOn() ? '🎲 Dice ' + B.dice.a + ' + ' + B.dice.b : B.coupon ? 'Coupon ' + esc(B.coupon.code) : 'Discount') + ' (' + (t.gross ? Math.round(t.disc / t.gross * 1000) / 10 : 0) + '%)</span><span>− ₹' + money(t.disc) + '</span></div>' : '') +
+    (t.disc ? '<div><span>' + (B.dice && diceOn() ? '🎲 Dice ' + B.dice.a + ' + ' + B.dice.b : B.coupon && B.codeWin !== 'card' ? 'Coupon ' + esc(B.coupon.code) : 'Discount') + ' (' + (t.gross ? Math.round(t.disc / t.gross * 1000) / 10 : 0) + '%)</span><span>− ₹' + money(t.disc) + '</span></div>' : '') +
     (t.xmas ? '<div class="tiny"><span>' + xmE() + ' incl. ' + xmName() + '</span><span>− ₹' + money(t.xmas) + '</span></div>' : '') +
     (t.deal ? '<div class="tiny"><span>' + xmE() + ' incl. snack deal savings</span><span>− ₹' + money(t.deal) + '</span></div>' : '') +
     (t.card ? '<div class="tiny"><span>🎴 incl. Tap the Card ' + B.card.pct + '%</span><span>− ₹' + money(t.card) + '</span></div>' : '') +
@@ -3224,7 +3233,7 @@ async function saveBill() {
   }
   const req = { clientId: B.cid, comp: comp ? { reason: B.comp.reason.trim() } : null, loc: B.loc, short: B.pay.mode === 'Later' ? null : short, laterId: B.pay.mode === 'Later' && B.later ? B.later.id : '', event: B.event, noDetails: B.noDetails, billDisc: B.billDisc,
     approvalId: B.approval && B.approval.id || '', approvalCode: B.approval && B.approval.code || '', upiMsg: (B.pay.mode === 'UPI' || B.pay.mode === 'Split') && B.upiMsg || '',
-    coupon: B.coupon ? B.coupon.code : '', refBy: B.ci && B.ci.isNew && B.refBy ? B.refBy : '',
+    coupon: B.coupon && B.codeWin !== 'card' ? B.coupon.code : '',   // v18.92 one code per bill refBy: B.ci && B.ci.isNew && B.refBy ? B.refBy : '',
     customer: { name: B.cust.name, phone: B.noDetails ? '' : ph, gstin: B.biz ? B.cust.gstin : '', address: B.biz ? B.cust.address : '' },
     lines: B.lines.map(l => Object.assign({ sku: l.sku, name: l.name, hsn: l.hsn, unit: l.unit, qty: r3(lineQty(l)), rate: l.rate, gst: l.gst, discPct: l.xmas || l.deal ? 0 : num(l.discPct) }, l.xmas ? { xmas: true } : {}, l.deal ? { deal: l.deal } : {}, l.parts ? { parts: l.parts.map(p => ({ sku: p.sku, qty: p.qty })) } : {},
       !l.sku && canSaveNew() && l.saveNew !== false ? { saveNew: true, mrp: num(l.mrp) || '', pack: l.pack || '', cat: l.cat || '' } : {})),
@@ -3234,7 +3243,7 @@ async function saveBill() {
     pouches: B.pouch ? POUCH_SIZES.reduce((o, s) => { if (num(B.pouch[s[1]]) > 0) o[s[1]] = Math.round(num(B.pouch[s[1]])); return o; }, {}) : null,
     stickers: B.dlv && B.dlv.on && B.stk && B.stk === pouchSig() ? { n: pouchSplit(B.lines).length } : null,
     dice: dice ? { a: dice.a, b: dice.b, photo: dice.photo, mime: dice.mime } : null,
-    card: B.card && cardOn() && num(B.cardBase) >= cardMin() - 0.004 ? { id: B.card.id } : null };
+    card: B.card && cardOn() && B.codeWin !== 'coupon' && num(B.cardBase) >= cardMin() - 0.004 ? { id: B.card.id } : null };
   if (B.dlv && B.dlv.on && pouchSplit(B.lines).length) {      // v18.76 owner: delivery bills – sticker for every loose item + pouches recorded
     const nd = pouchSplit(B.lines).filter(it => !pouchHas(S.bySku[it.sku]));
     if (nd.length) return toast('No label details yet for ' + nd.map(it => it.name).join(', ') + ' – ask the owner. It cannot be sent in a delivery order.', true);
@@ -3252,7 +3261,7 @@ async function saveBill() {
   if (B.lines.some(l => l.xmas && !xmasOk(l))) return toast(xmName() + ': other items must be ₹' + xmMin() + '+ and the offer pack quantity 1 – or remove the offer', true);
   if (B.dlv && B.dlv.on && c.totals.total < 799 && !isOwner()) return toast('Free delivery is only for orders of ₹799 or more', true);
   if (B.dlv && B.dlv.on && !(num(B.dlv.porter) > 0)) return toast('Free delivery: type the Porter fare exactly as shown in the Porter app', true);
-  if (B.card && cardOn() && num(B.cardBase) < cardMin() - 0.004) return toast('🎴 Tap the Card needs a bill of ₹' + cardMin() + '+ – add items back (the card stays on this bill)', true);   // v18.90
+  if (B.card && cardOn() && B.codeWin !== 'coupon' && num(B.cardBase) < cardMin() - 0.004) return toast('🎴 Tap the Card needs a bill of ₹' + cardMin() + '+ – add items back (the card stays on this bill)', true);   // v18.90
   let r;
   try { r = await run('Saving bill…', () => call('createBill', req)); } catch (e) { if (/Open in the Bill Events/.test(e.message)) refreshLists(true); if (/approv|code/i.test(e.message)) B.approval = null; refreshTotals(); return; }
   const bill = r.bill; if (r.contact) bill._contact = r.contact;
@@ -3282,6 +3291,7 @@ function cardOn() { return !!(cardR().on && B.loc && B.loc !== 'Event' && !(B.co
 function cardMin() { return num(cardR().min) || 999; }
 function cardBox(t) {
   if (!cardOn()) return '';
+  if (B.card && B.coupon) return '<div class="okbox" style="margin-top:8px"><b>One code per bill</b><div class="tiny">🎴 Card ' + B.card.pct + '% or coupon ' + esc(B.coupon.code) + ' (' + B.coupon.pct + '%) – using the <b>' + (B.codeWin === 'card' ? 'card' : 'coupon') + '</b> (bigger saving). The other one is not used.</div></div>';   // v18.92
   const base = num(B.cardBase);
   if (B.card) return '<div class="okbox" style="margin-top:8px"><b>🎴 Tap the Card: ' + B.card.pct + '% off</b>' + (base < cardMin() - 0.004 ? '<div class="tiny neg">The bill must be ₹' + cardMin() + '+ for the card (now ₹' + money(base) + ')</div>' : '<div class="tiny">extra, on top of the other offers</div>') + '</div>';
   if (base < cardMin() - 0.004) return '<div class="tiny mute" style="margin-top:6px">🎴 Tap the Card from ₹' + cardMin() + ' (now ₹' + money(base) + ')</div>';
@@ -5906,7 +5916,7 @@ async function saveContact(name, phone, where) {
 </script>
 
 <div id="nv_upd" style="display:none;position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;background:#1f6f43;color:#fff;padding:12px 14px;border-radius:12px;font:600 14px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center">A new version of the app is ready – tap here to update</div>
-<script>window.NV_BUILD = 'ab000d38bf';
+<script>window.NV_BUILD = 'a777adabae';
 if ('serviceWorker' in navigator) {
   var nvHad = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(function (r) { setInterval(function () { r.update().catch(function () { }); }, 15 * 60 * 1000); }).catch(function () { });
